@@ -82,7 +82,7 @@ WSGI_APPLICATION = 'prop.wsgi.application'
 DATABASES = {
     'default': {  # PostgreSQL as the secondary database
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'raisenikhil',
+        'NAME': 'propdb',
         'USER': 'postgres',
         'PASSWORD': 'raisenikhil',
         'HOST': 'localhost',
@@ -131,3 +131,13 @@ STATIC_URL = 'static/'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+import os
+from dotenv import load_dotenv
+
+#load environment variables
+load_dotenv()
+
+# Access them like this
+API_URL = os.getenv("API_URL")
+API_KEY = os.getenv("API_KEY")

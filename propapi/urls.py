@@ -7,7 +7,7 @@ from .utils.challenge_views import *
  
 urlpatterns = [
     path("prop/CreateUser/",CreateUserAccount.as_view(),name = "CreateUser"),
-    path("prop/AddManager/",AddManager.as_view(),name="AddManager" ),
+    path("managers/all/",AllManagers.as_view(),name="managers/all" ),
     path("prop/AddChallenge/",AddChallenge.as_view(),name = "AddChallenge"),
     
 ]

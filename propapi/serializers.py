@@ -3,9 +3,46 @@ from .models import *
 
 # serializer for User Model
 class UserSerializer(serializers.ModelSerializer):
+    # id = serializers.IntegerField(read_only=True)  # DB primary key
     class Meta:
         model = User
-        fields = '__all__'
+        fields = [
+            # Fields from create payload
+            "id",
+            "firstName",
+            "lastName",
+            "email",
+            "phone",
+            "phoneCountryCode",
+            "address",
+            "city",
+            "state",
+            "zipCode",
+            "country",
+            "countryCode",
+            "password",
+            "confirmPassword",
+            
+            # Fields from API response
+            "emailVerified",
+            "kycVerified",
+            "mt5Account",
+            "masterPassword",
+            "investorPassword",
+            "accountSize",
+            "availableBalance",
+            "phase",
+            "depositBalance",
+            "referalFromId",
+            "referralFromUserId",
+            "calculatedLoss",
+            "lastEquity",
+            "firstTrade",
+            "passedTradingDays",
+            "createdAt",
+            "updatedAt",
+            "version",
+        ]
         
 class ManagerSerializer(serializers.ModelSerializer):
     class Meta:

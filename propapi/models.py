@@ -1,49 +1,77 @@
 from django.db import models
+from django.utils import timezone
 
 # Create your models here.
 class Manager(models.Model):
-    Host = models.CharField(max_length=100)
-    Login = models.IntegerField()
-    Password = models.CharField(max_length=100)
+    server = models.CharField(max_length=100, blank=True, null=True)
+    login = models.BigIntegerField(blank=True, null=True)
+    password = models.CharField(max_length=100, blank=True, null=True)
+    is_working = models.BooleanField(default=False)
+    api_key = models.CharField(max_length=100, blank=True, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    # Optional: add fields to track local storage
+    synced_at = models.DateTimeField(auto_now=True)
+
     def __str__(self):
-        return f"{self.Login}  - {self.Host}"
+        return f"Manager {self.login} ({'Active' if self.is_working else 'Inactive'})"
 
 class User(models.Model):
-    Manager = models.ForeignKey(
-        Manager,
-        on_delete=models.SET_NULL,
-        null=True,      # important for existing users
-        blank=True,
-        related_name="users",db_column="Manager_Index"
-    )
-    FirstName= models.CharField(default="Test", max_length = 50 )
-    LastName = models.CharField(default="Testing", max_length= 50)
-    EMail = models.EmailField(default=None)
-    Phone = models.CharField(default = 000, max_length= 12)
-    Country = models.CharField(default = None, max_length=20)
-    Address = models.CharField(default = None, max_length=100)
-    State = models.CharField(default = None, max_length=50)
-    City = models.CharField(default = None, max_length= 30)
-    ZipCode = models.IntegerField(default = 000)
-    Password = models.CharField(max_length = 100)
-    RePassword = models.CharField(max_length=100) 
-    def __str__(self):
-        return f"{self.FirstName} {self.LastName}"
+    # Fields from your first snippet
+    firstName = models.CharField(max_length=100, blank=True, null=True)
+    lastName = models.CharField(max_length=100, blank=True, null=True)
+    email = models.EmailField(max_length=100, blank=True, null=True)
+    phone = models.CharField(max_length=100, blank=True, null=True)
+    phoneCountryCode = models.CharField(max_length=100, blank=True, null=True)
+    address = models.CharField(max_length=100, blank=True, null=True)
+    city = models.CharField(max_length=100, blank=True, null=True)
+    state = models.CharField(max_length=100, blank=True, null=True)
+    zipCode = models.CharField(max_length=100, blank=True, null=True)
+    country = models.CharField(max_length=100, blank=True, null=True)
+    countryCode = models.CharField(max_length=100, blank=True, null=True)
+    password = models.CharField(max_length=100, blank=True, null=True)
+    confirmPassword = models.CharField(max_length=100, blank=True, null=True)
     
-
-class Challenge(models.Model):
-    Name = models.CharField(max_length=100)  # add Name field
-    ChallengeType = models.CharField(max_length=10)
-    Platform = models.CharField(max_length=50)
-    AccountSize = models.IntegerField(default=1000)
-    PaymentMethod = models.CharField(max_length=50, default=None, blank=True, null=True)
-    TransactionId = models.CharField(max_length=100, default=None, blank=True, null=True)
-    ProofOfPayment = models.ImageField(upload_to='proofs/', blank=True, null=True)
-    CouponCode = models.CharField(max_length=50, default=None, blank=True, null=True)
-    Agreement = models.BooleanField(
-        default=False,
-        help_text="Check this box to agree to our terms and conditions."
-    )
+    # Additional fields from JSON API response
+    emailVerified = models.BooleanField(default=False)
+    kycVerified = models.BooleanField(default=False)
+    mt5Account = models.CharField(max_length=50, blank=True, null=True)
+    masterPassword = models.CharField(max_length=50, blank=True, null=True)
+    investorPassword = models.CharField(max_length=50, blank=True, null=True)
+    accountSize = models.CharField(max_length=50, blank=True, null=True)
+    availableBalance = models.CharField(max_length=50, blank=True, null=True)
+    phase = models.IntegerField(default=0)
+    depositBalance = models.CharField(max_length=50, blank=True, null=True)
+    referalFromId = models.CharField(max_length=50, blank=True, null=True)
+    referralFromUserId = models.CharField(max_length=50, blank=True, null=True)
+    calculatedLoss = models.FloatField(default=0)
+    lastEquity = models.FloatField(default=0)
+    firstTrade = models.DateTimeField(blank=True, null=True)
+    passedTradingDays = models.IntegerField(default=0)
+    createdAt = models.DateTimeField(default=timezone.now)
+    updatedAt = models.DateTimeField(default=timezone.now)
+    version = models.IntegerField(default=0)
 
     def __str__(self):
-        return f"{self.Name} ({self.ChallengeType})"
+        return f"{self.firstName} {self.lastName} ({self.email})"
+    
+    
+class Challenge(models.Model):
+    mt5Account = models.CharField(max_length=50, blank=True, null=True)
+    type = models.CharField(max_length=50, blank=True, null=True)
+    deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    balance = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    phase = models.CharField(max_length=50, blank=True, null=True)
+    reason = models.CharField(max_length=255, blank=True, null=True)
+    status = models.CharField(max_length=50, blank=True, null=True)
+    accountSize = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    leverage = models.IntegerField(blank=True, null=True)
+    masterPassword = models.CharField(max_length=50, blank=True, null=True)
+    investorPassword = models.CharField(max_length=50, blank=True, null=True)
+    userId = models.CharField(max_length=50, blank=True, null=True)
+    createdAt = models.DateTimeField(default=timezone.now)
+    updatedAt = models.DateTimeField(default=timezone.now)
+    version = models.CharField(max_length=50, blank=True, null=True)
+
+    def __str__(self):
+        return f"Challenge {self.mt5Account } - { self.id}"
