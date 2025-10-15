@@ -3,6 +3,8 @@ from rest_framework.response import Response
 import requests
 from django.conf import settings
 from datetime import datetime
+from ..serializers import * 
+from ..models import *
 BASE_URL = settings.BASE_URL
 
 class AddDeposit(APIView):
@@ -90,11 +92,13 @@ class AddDeposit(APIView):
             "method": Method,
             "accountAllocated": False,
             "userId": UserId,
-            "createdAt":datetime.utcnow().isoformat() + "Z",
-            "updatedAt": datetime.utcnow().isoformat() + "Z",
+            "createdAt": timezone.now(),
+            "updatedAt": timezone.now(),
             "version": 0
         }
-        
+        serializer = DepositSerializer(data=response_data)
+        if serializer.is_valid():
+            serializer.save()
         
         return Response({
             "message": "Deposit added successfully",

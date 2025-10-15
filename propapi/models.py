@@ -77,23 +77,23 @@ class Challenge(models.Model):
         return f"Challenge {self.mt5Account } - { self.id}"
     
 class Deposit(models.Model):
-    Deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
-    Balance = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
-    MT5Account = models.CharField(max_length=50, blank=True, null=True)
-    Status = models.CharField(max_length=50, blank=True, null=True)
-    UserId = models.CharField(max_length=50, blank=True, null=True)
-    Leverage = models.CharField(max_length=50, blank=True, null=True)
-    GroupName = models.CharField(max_length=255, blank=True, null=True)
-    AccountType = models.CharField(max_length=50, blank=True, null=True)
-    DepositSS = models.CharField(max_length=255, blank=True, null=True)  # can be null
-    CouponCode = models.CharField(max_length=50, blank=True, null=True)
-    TransactionId = models.CharField(max_length=50, blank=True, null=True)
-    ChallengeId = models.CharField(max_length=50, blank=True, null=True)
-    Method = models.CharField(max_length=50, blank=True, null=True)
-    AccountAllocated = models.BooleanField(default=False)
-    CreatedAt = models.DateTimeField(default=timezone.now)
-    UpdatedAt = models.DateTimeField(default=timezone.now)
-    Version = models.CharField(max_length=50, blank=True, null=True)  # maps to "__v" in JSON
+    deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    balance = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    mt5Account = models.CharField(max_length=50, blank=True, null=True)
+    status = models.CharField(max_length=50, blank=True, null=True)
+    userId = models.CharField(max_length=50, blank=True, null=True)
+    leverage = models.CharField(max_length=50, blank=True, null=True)
+    groupName = models.CharField(max_length=255, blank=True, null=True)
+    accountType = models.CharField(max_length=50, blank=True, null=True)
+    depositSS = models.CharField(max_length=255, blank=True, null=True)  # can be null
+    couponCode = models.CharField(max_length=50, blank=True, null=True)
+    transactionId = models.CharField(max_length=50, blank=True, null=True)
+    challengeId = models.CharField(max_length=50, blank=True, null=True)
+    method = models.CharField(max_length=50, blank=True, null=True)
+    accountAllocated = models.BooleanField(default=False)
+    createdAt = models.DateTimeField(default=timezone.now)
+    updatedAt = models.DateTimeField(default=timezone.now)
+    version = models.CharField(max_length=50, blank=True, null=True)  # maps to "__v" in JSON
 
     def __str__(self):
         return f"Deposit {self.MT5Account} - {self.id}"

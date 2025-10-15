@@ -56,5 +56,5 @@ class ChallengeSerializer(serializers.ModelSerializer):
         
 class DepositSerializer(serializers.ModelSerializer):
     class Meta:
-        mode = Deposit
+        model = Deposit
         fields = '__all__'
