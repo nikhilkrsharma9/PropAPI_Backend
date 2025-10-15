@@ -4,11 +4,12 @@ from .views import *
 from .utils.user_views import *
 from .utils.manager_views import *
 from .utils.challenge_views import *
+from .utils.deposit_views import *
  
 urlpatterns = [
-    path("prop/CreateUser/",CreateUserAccount.as_view(),name = "CreateUser"),
+    path("prop/CreateUser/",CreateUserAccount.as_view(),name = "prop/CreateUser"),
     path("managers/all/",AllManagers.as_view(),name="managers/all" ),
-    path("prop/AddChallenge/",AddChallenge.as_view(),name = "AddChallenge"),
-    
+    path("prop/AddChallenge/",AddChallenge.as_view(),name = "prop/AddChallenge"),
+    path("prop/AddDeposit/",AddDeposit.as_view(), name = "prop/AddDeposit")
 ]
  

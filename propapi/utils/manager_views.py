@@ -12,7 +12,8 @@ from django.conf import settings
 class AllManagers(APIView):
     def get(self, request):
         # 🔗 External API details
-        API_URL = settings.API_URL
+        endpoint = "/api/managers/all"
+        API_URL = f"{settings.BASE_URL}{endpoint}"
         API_KEY = settings.API_KEY
 
         headers = {
