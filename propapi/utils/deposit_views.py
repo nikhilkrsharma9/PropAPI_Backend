@@ -2,25 +2,26 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 import requests
 from django.conf import settings
+from datetime import datetime
 BASE_URL = settings.BASE_URL
 
 class AddDeposit(APIView):
     def post(self, request):
         data = request.data
-        Manager_Index = data.get("Manager_Index")
-        Deposit = data.get("Deposit", 0)
-        Balance = data.get("Balance", 0)
-        MT5Account = data.get("MT5Account", 0)
-        Status = data.get("Status", "")
-        UserId = data.get("UserId", "")
-        Leverage = data.get("Leverage", 100)
-        GroupName = data.get("GroupName", "SK GROUP\\M8\\GROUP5")
-        AccountType = data.get("AccountType", "")
-        CouponCode = data.get("CouponCode", "")
-        TransactionId = data.get("TransactionId", "")
-        Method = data.get("Method", "")
-        DepositSS = data.get("DepositSS", "")
-        ChallengeId = data.get("ChallengeId", "")
+        Manager_Index = data.get("managerIndex")
+        Deposit = data.get("deposit", 0)
+        Balance = data.get("balance", 0)
+        MT5Account = data.get("mt5Account", 0)
+        Status = data.get("status", "")
+        UserId = data.get("userId", "")
+        Leverage = data.get("leverage", 100)
+        GroupName = data.get("groupName", "SK GROUP\\M8\\GROUP5")
+        AccountType = data.get("accountType", "")
+        CouponCode = data.get("couponCode", "")
+        TransactionId = data.get("transactionId", "")
+        Method = data.get("method", "")
+        DepositSS = data.get("depositSS", "")
+        ChallengeId = data.get("challengeId", "")
 # API url and key
         # add user
         adduser_url = BASE_URL + "/api/mt5/Adduser"
@@ -73,9 +74,30 @@ class AddDeposit(APIView):
         #     depositcredit_response = depositcredit.json()
         # except Exception as e:
         #     depositcredit_response = {"error": str(e), "raw": depositcredit.text if depositcredit else None}   
+        
+        response_data = {
+            "deposit": str(Deposit),
+            "balance": str(Balance),
+            "mt5Account": MT5Account,
+            "status": Status,
+            "userId": UserId,
+            "leverage": str(Leverage),
+            "groupName": GroupName,
+            "accountType": AccountType,
+            "depositSS": DepositSS,
+            "couponCode": CouponCode,
+            "challengeId": ChallengeId,
+            "method": Method,
+            "accountAllocated": False,
+            "userId": UserId,
+            "createdAt":datetime.utcnow().isoformat() + "Z",
+            "updatedAt": datetime.utcnow().isoformat() + "Z",
+            "version": 0
+        }
+        
+        
         return Response({
-            "msg": "AddUser + DepositBalance completed",
-            "AddUser": adduser_response,
-            "DepositBalance": depositbalance_response,
+            "message": "Deposit added successfully",
+            "data": response_data
             #"Deposit":depositcredit_response
         })
