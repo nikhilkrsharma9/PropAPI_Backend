@@ -24,10 +24,13 @@ class AddDeposit(APIView):
         Method = data.get("method", "")
         DepositSS = data.get("depositSS", "")
         ChallengeId = data.get("challengeId", "")
-# API url and key
+        # API url and key
         # add user
         adduser_url = BASE_URL + "/api/mt5/Adduser"
-        API_KEY = settings.API_KEY
+        # --- Use API key from request header ---
+        API_KEY = request.headers.get("x-api-key")  # <-- from Postman
+        if not API_KEY:
+            return Response({"error": "x_api_key header is required"}, status=400)
         headers = {
             "Content-Type": "application/json",
             "x-api-key": API_KEY

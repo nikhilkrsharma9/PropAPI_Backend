@@ -14,7 +14,9 @@ class AllManagers(APIView):
         # 🔗 External API details
         endpoint = "/api/managers/all"
         API_URL = f"{settings.BASE_URL}{endpoint}"
-        API_KEY = settings.API_KEY
+        API_KEY = request.headers.get("x-api-key")  # <-- from Postman
+        if not API_KEY:
+            return Response({"error": "x-api-key header is required"}, status=400)
 
         headers = {
             "Content-Type": "application/json",
