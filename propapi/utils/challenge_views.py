@@ -2,15 +2,20 @@ from django.utils import timezone
 import uuid
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from ..models import Challenge
+from ..models import *
 from ..serializers import ChallengeSerializer
+from django.shortcuts import get_object_or_404
 
 class AddChallenge(APIView):
     def post(self, request):
         serializer = ChallengeSerializer(data=request.data)
         if serializer.is_valid():
+            user_id = request.data.get('userId')
+            user = get_object_or_404(User, id=user_id) 
+            
             # Save the challenge
             challenge = serializer.save(
+                userId=user,
                 createdAt=timezone.now(),
                 updatedAt=timezone.now(),
                 masterPassword=request.data.get('masterPassword', "000"),
@@ -19,6 +24,7 @@ class AddChallenge(APIView):
 
             # Prepare filtered response
             response_data = {
+                "userId": challenge.userId.id,
                 "challengeId":challenge.id,
                 "mt5Account": challenge.mt5Account,
                 "type": challenge.type,
@@ -31,7 +37,7 @@ class AddChallenge(APIView):
                 "leverage": challenge.leverage,
                 "masterPassword": challenge.masterPassword,
                 "investorPassword": challenge.investorPassword,
-                "userId": challenge.userId,
+                
                 "createdAt": challenge.createdAt.isoformat(),
                 "updatedAt": challenge.updatedAt.isoformat(),
                 "version": challenge.version

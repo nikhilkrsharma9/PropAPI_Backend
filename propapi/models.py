@@ -9,10 +9,8 @@ class Manager(models.Model):
     is_working = models.BooleanField(default=False)
     api_key = models.CharField(max_length=100, blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
-
     # Optional: add fields to track local storage
     synced_at = models.DateTimeField(auto_now=True)
-
     def __str__(self):
         return f"Manager {self.login} ({'Active' if self.is_working else 'Inactive'})"
 
@@ -20,7 +18,7 @@ class User(models.Model):
     # Fields from your first snippet
     firstName = models.CharField(max_length=100, blank=True, null=True)
     lastName = models.CharField(max_length=100, blank=True, null=True)
-    email = models.EmailField(max_length=100, blank=True, null=True)
+    email = models.EmailField(max_length=100,unique=True ,blank=True, null=True)
     phone = models.CharField(max_length=100, blank=True, null=True)
     phoneCountryCode = models.CharField(max_length=100, blank=True, null=True)
     address = models.CharField(max_length=100, blank=True, null=True)
@@ -31,11 +29,10 @@ class User(models.Model):
     countryCode = models.CharField(max_length=100, blank=True, null=True)
     password = models.CharField(max_length=100, blank=True, null=True)
     confirmPassword = models.CharField(max_length=100, blank=True, null=True)
-    
     # Additional fields from JSON API response
     emailVerified = models.BooleanField(default=False)
     kycVerified = models.BooleanField(default=False)
-    mt5Account = models.CharField(max_length=50, blank=True, null=True)
+    mt5Account = models.CharField(max_length=6,unique=True, blank=True, null=True)
     masterPassword = models.CharField(max_length=50, blank=True, null=True)
     investorPassword = models.CharField(max_length=50, blank=True, null=True)
     accountSize = models.CharField(max_length=50, blank=True, null=True)
@@ -51,12 +48,11 @@ class User(models.Model):
     createdAt = models.DateTimeField(default=timezone.now)
     updatedAt = models.DateTimeField(default=timezone.now)
     version = models.IntegerField(default=0)
-
     def __str__(self):
         return f"{self.firstName} {self.lastName} ({self.email})"
     
-    
 class Challenge(models.Model):
+    userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='challenges')
     mt5Account = models.CharField(max_length=50, blank=True, null=True)
     type = models.CharField(max_length=50, blank=True, null=True)
     deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
@@ -68,32 +64,29 @@ class Challenge(models.Model):
     leverage = models.IntegerField(blank=True, null=True)
     masterPassword = models.CharField(max_length=50, blank=True, null=True)
     investorPassword = models.CharField(max_length=50, blank=True, null=True)
-    userId = models.CharField(max_length=50, blank=True, null=True)
     createdAt = models.DateTimeField(default=timezone.now)
     updatedAt = models.DateTimeField(default=timezone.now)
     version = models.CharField(max_length=50, blank=True, null=True)
-
     def __str__(self):
-        return f"Challenge {self.mt5Account } - { self.id}"
+        return f"Challenge {self.mt5Account } - { self.id} - {self.type}"
     
-class Deposit(models.Model):
+class Deposit(models.Model):    
+    userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='deposits')
+    challengeId = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name='deposits')
     deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
     balance = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
     mt5Account = models.CharField(max_length=50, blank=True, null=True)
     status = models.CharField(max_length=50, blank=True, null=True)
-    userId = models.CharField(max_length=50, blank=True, null=True)
     leverage = models.CharField(max_length=50, blank=True, null=True)
     groupName = models.CharField(max_length=255, blank=True, null=True)
     accountType = models.CharField(max_length=50, blank=True, null=True)
     depositSS = models.CharField(max_length=255, blank=True, null=True)  # can be null
     couponCode = models.CharField(max_length=50, blank=True, null=True)
     transactionId = models.CharField(max_length=50, blank=True, null=True)
-    challengeId = models.CharField(max_length=50, blank=True, null=True)
     method = models.CharField(max_length=50, blank=True, null=True)
     accountAllocated = models.BooleanField(default=False)
     createdAt = models.DateTimeField(default=timezone.now)
     updatedAt = models.DateTimeField(default=timezone.now)
     version = models.CharField(max_length=50, blank=True, null=True)  # maps to "__v" in JSON
-
     def __str__(self):
-        return f"Deposit {self.MT5Account} - {self.id}"
+        return f"Deposit {self.id} - {self.userId.firstName} - {self.mt5Account}"
