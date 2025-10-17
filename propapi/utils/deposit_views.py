@@ -3,8 +3,8 @@ from rest_framework.response import Response
 import requests
 from django.conf import settings
 from django.utils import timezone
-from ..serializers import DepositSerializer
-from ..models import User, Challenge
+from ..serializers import *
+from ..models import *
 import random
 from django.db import IntegrityError, transaction
 
@@ -16,7 +16,7 @@ def generate_unique_mt5_account():
     Uses DB uniqueness to prevent duplicates in concurrent requests.
     """
     for _ in range(1000):  # max 1000 attempts to avoid infinite loop
-        num = str(random.randint(100000, 999999))
+        num = str(random.randint(1000000, 9999999))
         if not User.objects.filter(mt5Account=num).exists():
             return num
     raise ValueError("Unable to generate unique MT5 account after 1000 attempts")
@@ -144,7 +144,19 @@ class AddDeposit(APIView):
                     challenge.balance = float(challenge.balance or 0) + float(DepositAmount)
                     challenge.updatedAt = timezone.now()
                     challenge.save()
-
+                    
+                # 🔹 NEW: Update or create MT5Accounts record
+                # 🔹 NEW: Create a new MT5Accounts record for every deposit
+                # MT5Accounts.objects.create(
+                #     userId=user,
+                #     mt5Account=MT5Account,
+                #     accountType=AccountType,
+                #     phase=data.get("phase", "phase1"),
+                #     type=data.get("type", "demo"),
+                #     createdAt=timezone.now(),
+                #     updatedAt=timezone.now(),
+                # )
+                
             # Prepare original response
             response_data = {
                 "deposit": str(DepositAmount),
@@ -169,7 +181,7 @@ class AddDeposit(APIView):
                 "message": "Deposit added successfully",
                 "data": response_data,
                 #"addUser": adduser_response,
-                "depositbalance":depositbalance_response
+                #"depositbalance":depositbalance_response
             }, status=201)
 
         return Response({

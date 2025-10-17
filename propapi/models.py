@@ -32,7 +32,7 @@ class User(models.Model):
     # Additional fields from JSON API response
     emailVerified = models.BooleanField(default=False)
     kycVerified = models.BooleanField(default=False)
-    mt5Account = models.CharField(max_length=6,unique=True, blank=True, null=True)
+    mt5Account = models.CharField(max_length=50,unique=True, blank=True, null=True)
     masterPassword = models.CharField(max_length=50, blank=True, null=True)
     investorPassword = models.CharField(max_length=50, blank=True, null=True)
     accountSize = models.CharField(max_length=50, blank=True, null=True)
@@ -90,3 +90,16 @@ class Deposit(models.Model):
     version = models.CharField(max_length=50, blank=True, null=True)  # maps to "__v" in JSON
     def __str__(self):
         return f"Deposit {self.id} - {self.userId.firstName} - {self.mt5Account}"
+    
+class MT5Accounts(models.Model):
+    userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='mt5accounts')
+    mt5Account = models.CharField(max_length=50, blank=True, null=True)
+    accountType = models.CharField(max_length=50,blank=True, null=True)
+    phase = models.CharField(max_length=50,blank=True, null=True)
+    createdAt = models.DateTimeField(default=timezone.now)
+    updatedAt = models.DateTimeField(default=timezone.now)
+    #live or demo
+    type = models.CharField(max_length=50,blank=True, null=True)
+
+
+    
