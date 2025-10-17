@@ -106,9 +106,9 @@ class PhaseUpdate(APIView):
                 mt5_obj.save()
 
             updated_accounts.append({
-                "MT5Account": mt5AccNum,
-                "Profit%": round(percent, 2),
-                "NewPhase": new_phase
+                "mt5Account": mt5AccNum,
+                "profit%": round(percent, 2),
+                "newPhase": new_phase
             })
 
         # --- RESPONSE ---
