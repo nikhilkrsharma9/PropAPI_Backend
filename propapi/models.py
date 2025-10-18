@@ -91,11 +91,14 @@ class Deposit(models.Model):
     def __str__(self):
         return f"Deposit {self.id} - {self.userId.firstName} - {self.mt5Account}"
     
-class MT5Accounts(models.Model):
+class Transactions(models.Model):
     userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='mt5accounts')
     mt5Account = models.CharField(max_length=50, blank=True, null=True)
     accountType = models.CharField(max_length=50,blank=True, null=True)
     phase = models.CharField(max_length=50,blank=True, null=True)
+    depositBalance =models.CharField(max_length=50,blank=True, null=True)
+    deposit=models.CharField(max_length=50,blank=True, null=True)
+    status=models.CharField(max_length=50,blank=True, null=True)
     createdAt = models.DateTimeField(default=timezone.now)
     updatedAt = models.DateTimeField(default=timezone.now)
     #live or demo

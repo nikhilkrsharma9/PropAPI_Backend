@@ -2,7 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.conf import settings
 from django.utils import timezone
-from ..models import User, Deposit, MT5Accounts
+from ..models import User, Deposit, Transactions
 import requests
 
 BASE_URL = settings.BASE_URL
@@ -59,15 +59,15 @@ class PhaseUpdate(APIView):
         # --- PHASE LOGIC ---
         updated_accounts = []
         for acc in external_data:
-            mt5AccNum = str(acc.get("MT5Account"))
+            mt5Account = str(acc.get("MT5Account"))
             profit = acc.get("Profit", 0)
             balance = acc.get("Balance", 0)
 
-            if not mt5AccNum:
+            if not mt5Account:
                 continue
 
             # Find all deposits for this MT5 account
-            deposits = Deposit.objects.filter(userId=user, mt5Account=mt5AccNum)
+            deposits = Deposit.objects.filter(userId=user, mt5Account=mt5Account)
             if not deposits.exists():
                 continue
 
@@ -86,7 +86,7 @@ class PhaseUpdate(APIView):
             else:
                 new_phase = "phase0"
 
-            # Update deposits and MT5Accounts table
+            # Update deposits and Transactions table
             for dep in deposits:
                 old_phase = getattr(dep, "phase", "phase0")
                 if old_phase != new_phase:
@@ -94,21 +94,21 @@ class PhaseUpdate(APIView):
                     dep.updatedAt = timezone.now()
                     dep.save()
 
-            # Update MT5Accounts table
-            mt5_obj, _ = MT5Accounts.objects.get_or_create(
+            # Update Transactions table
+            tansactions_obj, _ = Transactions.objects.get_or_create(
                 userId=user,
-                mt5Account=mt5AccNum,
+                mt5Account=mt5Account,
                 defaults={"phase": new_phase, "type": "demo"}
             )
-            if mt5_obj.phase != new_phase:
-                mt5_obj.phase = new_phase
-                mt5_obj.updatedAt = timezone.now()
-                mt5_obj.save()
+            if tansactions_obj.phase != new_phase:
+                tansactions_obj.phase = new_phase
+                tansactions_obj.updatedAt = timezone.now()
+                tansactions_obj.save()
 
             updated_accounts.append({
-                "mt5Account": mt5AccNum,
-                "profit%": round(percent, 2),
-                "newPhase": new_phase
+                "mt5Account": mt5Account,
+                "profit %": round(percent, 2),
+                "Phase": new_phase
             })
 
         # --- RESPONSE ---

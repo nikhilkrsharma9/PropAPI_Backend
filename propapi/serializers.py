@@ -59,7 +59,7 @@ class DepositSerializer(serializers.ModelSerializer):
         model = Deposit
         fields = '__all__'
         
-class MT5AccountsSerializer(serializers.ModelSerializer):
+class TransactionsSerializer(serializers.ModelSerializer):
     class Meta:
-        model = MT5Accounts
+        model = Transactions
         fields = '__all__'
