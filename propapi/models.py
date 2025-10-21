@@ -12,8 +12,10 @@ class Manager(models.Model):
     # Optional: add fields to track local storage
     synced_at = models.DateTimeField(auto_now=True)
     def __str__(self):
-        return f"Manager {self.login} ({'Active' if self.is_working else 'Inactive'})"
-
+        return f"{self.id}  -> {self.login} ({'Active' if self.is_working else 'Inactive'})"
+    class Meta:
+        ordering = ['id']  # ascending order by ID (oldest first)
+        
 class User(models.Model):
     # Fields from your first snippet
     firstName = models.CharField(max_length=100, blank=True, null=True)
@@ -103,6 +105,7 @@ class Transactions(models.Model):
     updatedAt = models.DateTimeField(default=timezone.now)
     #live or demo
     type = models.CharField(max_length=50,blank=True, null=True)
-
+    def __str__(self):
+        return f"Transaction -{self.id} ||  User-{self.userId.firstName} || mt5Account {self.mt5Account} "
 
     

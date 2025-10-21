@@ -8,14 +8,13 @@ from ..models import *
 import random
 from django.db import IntegrityError, transaction
 
+
 BASE_URL = settings.BASE_URL
 
+
 def generate_unique_mt5_account():
-    """
-    Safely generate a unique 6-digit mt5Account number.
-    Uses DB uniqueness to prevent duplicates in concurrent requests.
-    """
-    for _ in range(1000):  # max 1000 attempts to avoid infinite loop
+    """Safely generate a unique 7-digit mt5Account number."""
+    for _ in range(1000):
         num = str(random.randint(1000000, 9999999))
         if not User.objects.filter(mt5Account=num).exists():
             return num
@@ -25,12 +24,13 @@ def generate_unique_mt5_account():
 class AddDeposit(APIView):
     def post(self, request):
         data = request.data
+
         Manager_Index = data.get("managerIndex")
         UserId = data.get("userId")
         ChallengeId = data.get("challengeId")
         DepositAmount = data.get("deposit", 0)
         Balance = data.get("balance", 0)
-        MT5Account = data.get("mt5Account")  # may be empty
+        MT5Account = data.get("mt5Account")
         Status = data.get("status", "")
         Leverage = data.get("leverage", 100)
         GroupName = data.get("groupName", "SK GROUP\\M8\\GROUP5")
@@ -40,13 +40,13 @@ class AddDeposit(APIView):
         Method = data.get("method", "")
         DepositSS = data.get("depositSS", "")
 
-        # Validate User
+        # --- Validate User ---
         try:
             user = User.objects.get(id=UserId)
         except User.DoesNotExist:
             return Response({"error": "User not found"}, status=404)
 
-        # Validate Challenge (optional)
+        # --- Validate Challenge (optional) ---
         challenge = None
         if ChallengeId:
             try:
@@ -54,17 +54,19 @@ class AddDeposit(APIView):
             except Challenge.DoesNotExist:
                 return Response({"error": "Challenge not found"}, status=404)
 
-        # Generate unique MT5 account if not provided
+        # --- Generate unique MT5 account if not provided ---
         if not MT5Account:
             MT5Account = generate_unique_mt5_account()
 
-        # External API calls
-        adduser_url = f"{BASE_URL}/api/mt5/Adduser"
+        # --- Get API Key ---
         API_KEY = request.headers.get("x-api-key")
         if not API_KEY:
-            return Response({"error": "x_api_key header is required"}, status=400)
+            return Response({"error": "x-api-key header is required"}, status=400)
+
         headers = {"Content-Type": "application/json", "x-api-key": API_KEY}
 
+        # --- External API 1: AddUser ---
+        adduser_url = f"{BASE_URL}/api/mt5/Adduser"
         try:
             adduser = requests.post(
                 adduser_url,
@@ -75,15 +77,29 @@ class AddDeposit(APIView):
                     "Leverage": Leverage,
                     "Group_Name": GroupName
                 },
-                headers=headers
+                headers=headers,
+                timeout=10
             )
             adduser_response = adduser.json()
         except Exception as e:
-            adduser_response = {"error": str(e), "raw": adduser.text if adduser else None}
+            return Response({"error": f"MT5 Adduser failed: {str(e)}"}, status=500)
 
-        # Deposit balance API
+        # --- Check Adduser success ---
+        if adduser_response.get("status") != "success":
+            return Response({
+                "error": "Failed to create MT5 account on server",
+                "adduser_response": adduser_response
+            }, status=400)
+
+        # --- Extract MT5 data from server ---
+        mt5_data = adduser_response.get("data", {})
+        MT5Account = mt5_data.get("MT5Account")
+        if not MT5Account:
+            return Response({"error": "MT5 account not returned from server"}, status=400)
+
+        # --- External API 2: Deposit Balance ---
+        depositbalance_url = f"{BASE_URL}/api/mt5/MakeDepositBalance"
         try:
-            depositbalance_url = f"{BASE_URL}/api/mt5/MakeDepositBalance"
             depositbalance = requests.get(
                 depositbalance_url,
                 params={
@@ -91,13 +107,21 @@ class AddDeposit(APIView):
                     "MT5Account": MT5Account,
                     "Amount": Balance,
                 },
-                headers=headers
+                headers=headers,
+                timeout=10
             )
             depositbalance_response = depositbalance.json()
         except Exception as e:
-            depositbalance_response = {"error": str(e), "raw": depositbalance.text if depositbalance else None}
+            return Response({"error": f"DepositBalance failed: {str(e)}"}, status=500)
 
-        # --- Save Deposit with safe transaction ---
+        # --- Check DepositBalance success ---
+        if depositbalance_response.get("status") != "success":
+            return Response({
+                "error": "Failed to deposit on MT5 server",
+                "depositbalance_response": depositbalance_response
+            }, status=400)
+
+        # --- Save Deposit locally (only if both APIs succeeded) ---
         deposit_data = {
             "deposit": DepositAmount,
             "balance": Balance,
@@ -118,73 +142,53 @@ class AddDeposit(APIView):
         }
 
         serializer = DepositSerializer(data=deposit_data)
-        if serializer.is_valid():
-            with transaction.atomic():  # ensures DB consistency
-                deposit_obj = serializer.save()
+        if not serializer.is_valid():
+            return Response({"errors": serializer.errors}, status=400)
 
-                # Update User if addUser succeeded
-                if adduser_response.get("status") == "success":
-                    mt5_data = adduser_response.get("data", {})
-                    user.mt5Account = mt5_data.get("MT5Account", user.mt5Account)
-                    user.masterPassword = mt5_data.get("Master_Pwd")
-                    user.investorPassword = mt5_data.get("Investor_Pwd")
-                
-                # Update User balances
-                user.depositBalance = str(float(user.depositBalance or 0) + float(DepositAmount))
-                user.availableBalance = str(float(user.availableBalance or 0) + float(DepositAmount))
-                user.updatedAt = timezone.now()
-                user.save()
+        with transaction.atomic():
+            deposit_obj = serializer.save()
 
-                # Update Challenge if exists
-                if challenge:
-                    if adduser_response.get("status") == "success":
-                        challenge.mt5Account = mt5_data.get("MT5Account", challenge.mt5Account)
-                        challenge.masterPassword = mt5_data.get("Master_Pwd")
-                        challenge.investorPassword = mt5_data.get("Investor_Pwd")
-                    challenge.balance = float(challenge.balance or 0) + float(DepositAmount)
-                    challenge.updatedAt = timezone.now()
-                    challenge.save()
-                    
-                # 🔹 NEW: Update or create MT5Accounts record
-                # 🔹 NEW: Create a new MT5Accounts record for every deposit
-                # MT5Accounts.objects.create(
-                #     userId=user,
-                #     mt5Account=MT5Account,
-                #     accountType=AccountType,
-                #     phase=data.get("phase", "phase1"),
-                #     type=data.get("type", "demo"),
-                #     createdAt=timezone.now(),
-                #     updatedAt=timezone.now(),
-                # )
-                
-            # Prepare original response
-            response_data = {
-                "deposit": str(DepositAmount),
-                "balance": str(Balance),
-                "mt5Account": MT5Account,
-                "status": Status,
-                "userId": UserId,
-                "leverage": str(Leverage),
-                "groupName": GroupName,
-                "accountType": AccountType,
-                "depositSS": DepositSS,
-                "couponCode": CouponCode,
-                "challengeId": ChallengeId,
-                "method": Method,
-                "accountAllocated": False,
-                "createdAt": deposit_obj.createdAt,
-                "updatedAt": deposit_obj.updatedAt,
-                "version": 0
-            }
+            # --- Update User ---
+            user.mt5Account = MT5Account
+            user.masterPassword = mt5_data.get("Master_Pwd")
+            user.investorPassword = mt5_data.get("Investor_Pwd")
+            user.depositBalance = str(float(user.depositBalance or 0) + float(DepositAmount))
+            user.availableBalance = str(float(user.availableBalance or 0) + float(DepositAmount))
+            user.updatedAt = timezone.now()
+            user.save()
 
-            return Response({
-                "message": "Deposit added successfully",
-                "data": response_data,
-                #"addUser": adduser_response,
-                #"depositbalance":depositbalance_response
-            }, status=201)
+            # --- Update Challenge if applicable ---
+            if challenge:
+                challenge.mt5Account = MT5Account
+                challenge.masterPassword = mt5_data.get("Master_Pwd")
+                challenge.investorPassword = mt5_data.get("Investor_Pwd")
+                challenge.balance = float(challenge.balance or 0) + float(DepositAmount)
+                challenge.updatedAt = timezone.now()
+                challenge.save()
+
+        # --- Final Response ---
+        response_data = {
+            "deposit": str(DepositAmount),
+            "balance": str(Balance),
+            "mt5Account": MT5Account,
+            "status": Status,
+            "userId": UserId,
+            "leverage": str(Leverage),
+            "groupName": GroupName,
+            "accountType": AccountType,
+            "depositSS": DepositSS,
+            "couponCode": CouponCode,
+            "challengeId": ChallengeId,
+            "method": Method,
+            "accountAllocated": False,
+            "createdAt": deposit_obj.createdAt,
+            "updatedAt": deposit_obj.updatedAt,
+            "version": 0
+        }
 
         return Response({
-            "message": "Validation failed",
-            "errors": serializer.errors
-        }, status=400)
+            "message": "Deposit added successfully",
+            "data": response_data,
+            #"adduser_response": adduser_response,
+            #"depositbalance_response": depositbalance_response
+        }, status=201)

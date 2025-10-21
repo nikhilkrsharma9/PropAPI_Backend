@@ -4,3 +4,5 @@ from .models import *
 admin.site.register(User)
 admin.site.register(Manager)
 admin.site.register(Challenge)
+admin.site.register(Deposit)
+admin.site.register(Transactions)
