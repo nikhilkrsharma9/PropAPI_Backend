@@ -2,10 +2,12 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.conf import settings
 from django.utils import timezone
-from ..models import User, Deposit, Transactions
+from ..models import User, Deposit, Challenge, Transactions
 import requests
 
+
 BASE_URL = settings.BASE_URL
+
 
 class PhaseUpdate(APIView):
     def post(self, request):
@@ -27,96 +29,105 @@ class PhaseUpdate(APIView):
         except User.DoesNotExist:
             return Response({"error": "User not found"}, status=404)
 
-        # --- FETCH ALL MT5 ACCOUNTS FROM DEPOSIT ---
-        mt5Accounts = list(
-            Deposit.objects.filter(userId=user)
-            .values_list("mt5Account", flat=True)
-            .exclude(mt5Account__isnull=True)
-            .exclude(mt5Account__exact="")
-            .distinct()
-        )
-        if not mt5Accounts:
-            return Response({"error": "No MT5 accounts found for this user"}, status=404)
+        # --- FETCH MT5 ACCOUNT FROM USER MODEL ---
+        if not user.mt5Account:
+            return Response({"error": "User does not have any MT5 account yet"}, status=404)
 
-        # --- CALL EXTERNAL API ---
+        mt5Account = user.mt5Account
+
+        # --- PREPARE API REQUEST ---
         url = BASE_URL + "/api/mt5/GetUserInfoByAccounts"
         payload = {
             "Manager_Index": int(managerIndex),
-            "MT5Accounts": [int(a) for a in mt5Accounts]
+            "MT5Accounts": [int(mt5Account)]
         }
         headers = {
             "Content-Type": "application/json",
             "x-api-key": API_KEY
         }
 
+        # --- CALL EXTERNAL API ---
         try:
             response = requests.post(url, json=payload, headers=headers, timeout=15)
             response.raise_for_status()
             external_data = response.json()
         except requests.exceptions.RequestException as e:
-            return Response({"error": f"API Request Failed: {str(e)}"}, status=500)
+            return Response({"error": f"External API failed: {str(e)}"}, status=500)
 
-        # --- PHASE LOGIC ---
-        updated_accounts = []
-        for acc in external_data:
-            mt5Account = str(acc.get("MT5Account"))
-            profit = acc.get("Profit", 0)
-            balance = acc.get("Balance", 0)
+        if not isinstance(external_data, list) or not external_data:
+            return Response({"error": "Invalid or empty response from MT5 server"}, status=400)
 
-            if not mt5Account:
-                continue
+        acc_info = external_data[0]  # single account
+        profit = float(acc_info.get("Profit", 0))
+        balance = float(acc_info.get("Balance", 0))
+        percent = (profit / balance) * 100 if balance > 0 else 0
 
-            # Find all deposits for this MT5 account
-            deposits = Deposit.objects.filter(userId=user, mt5Account=mt5Account)
-            if not deposits.exists():
-                continue
+        # --- DETERMINE NEW PHASE ---
+        if percent >= 10:
+            new_phase = 4
+            
+        elif percent >= 8:
+            new_phase = 3
+            
+        elif percent >= 5:
+            new_phase = 2
+            
+        elif percent >= 3:
+            new_phase = 1
+            
+        else:
+            new_phase = 0
 
-            # Calculate profit percentage
-            percent = (float(profit) / float(balance)) * 100 if float(balance) > 0 else 0
+        # --- UPDATE ALL MODELS ---
+        updated_models = []
 
-            # Determine new phase based on your thresholds
-            if percent >= 10:
-                new_phase = "phase4"
-            elif percent >= 8:
-                new_phase = "phase3"
-            elif percent >= 5:
-                new_phase = "phase2"
-            elif percent >= 3:
-                new_phase = "phase1"
-            else:
-                new_phase = "phase0"
+        # 1️⃣ User
+        old_phase = getattr(user, "phase", "phase0")
+        if str(old_phase) != new_phase:
+            user.phase = new_phase
+            user.updatedAt = timezone.now()
+            user.save()
+            updated_models.append("User")
 
-            # Update deposits and Transactions table
-            for dep in deposits:
-                old_phase = getattr(dep, "phase", "phase0")
-                if old_phase != new_phase:
-                    dep.phase = new_phase
-                    dep.updatedAt = timezone.now()
-                    dep.save()
+        # 2️⃣ Challenge(s)
+        challenges = Challenge.objects.filter(userId=user, mt5Account=mt5Account)
+        for ch in challenges:
+            if ch.phase != new_phase:
+                ch.phase = new_phase
+                ch.updatedAt = timezone.now()
+                ch.save()
+        if challenges.exists():
+            updated_models.append("Challenge")
 
-            # Update Transactions table
-            tansactions_obj, _ = Transactions.objects.get_or_create(
-                userId=user,
-                mt5Account=mt5Account,
-                defaults={"phase": new_phase, "type": "demo"}
-            )
-            if tansactions_obj.phase != new_phase:
-                tansactions_obj.phase = new_phase
-                tansactions_obj.updatedAt = timezone.now()
-                tansactions_obj.save()
+        # 3️⃣ Deposit(s)
+        deposits = Deposit.objects.filter(userId=user, mt5Account=mt5Account)
+        for dep in deposits:
+            if getattr(dep, "phase", "phase0") != new_phase:
+                dep.phase = new_phase
+                dep.updatedAt = timezone.now()
+                dep.save()
+        if deposits.exists():
+            updated_models.append("Deposit")
 
-            updated_accounts.append({
-                "mt5Account": mt5Account,
-                "profit %": round(percent, 2),
-                "Phase": new_phase
-            })
+        # 4️⃣ Transactions
+        txn, created = Transactions.objects.get_or_create(
+            userId=user,
+            mt5Account=mt5Account,
+            defaults={"phase": new_phase, "type": "demo"}
+        )
+        if txn.phase != new_phase:
+            txn.phase = new_phase
+            txn.updatedAt = timezone.now()
+            txn.save()
+        updated_models.append("Transactions")
 
         # --- RESPONSE ---
         return Response({
-            "message": f"Total {len(updated_accounts)}  MT5 accounts fetched and phases updated",
+            "message": "Phase updated successfully",
             "userId": userId,
-            "managerIndex": managerIndex,
-            #"mt5Accounts": mt5Accounts,
-            "updated": updated_accounts,
-            #"externalResponse": external_data
+            "mt5Account": mt5Account,
+            "profit %": round(percent, 2),
+            "new_phase": new_phase,
+            "updated_models": list(set(updated_models)),
+            "external_data": acc_info
         }, status=200)

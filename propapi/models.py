@@ -15,7 +15,10 @@ class Manager(models.Model):
         return f"{self.id}  -> {self.login} ({'Active' if self.is_working else 'Inactive'})"
     class Meta:
         ordering = ['id']  # ascending order by ID (oldest first)
-        
+  
+  
+# This model is for Storing User Details
+# Its get updated after making a deposit by Deposit_views      
 class User(models.Model):
     # Fields from your first snippet
     firstName = models.CharField(max_length=100, blank=True, null=True)
@@ -52,7 +55,8 @@ class User(models.Model):
     version = models.IntegerField(default=0)
     def __str__(self):
         return f"{self.firstName} {self.lastName} ({self.email})"
-    
+   
+# before Deposit in a user account a Challenge needs to be created, then using userId and challengeId from Database a deposit can be created 
 class Challenge(models.Model):
     userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='challenges')
     mt5Account = models.CharField(max_length=50, blank=True, null=True)
@@ -72,6 +76,9 @@ class Challenge(models.Model):
     def __str__(self):
         return f"Challenge {self.mt5Account } - { self.id} - {self.type}"
     
+    
+# after userId and challengeId , the deposit can be created for that. 
+# It also create a mt5Account in local then server, and makes update the creadetials in Deposit, Challenge, User, Transactions database
 class Deposit(models.Model):    
     userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='deposits')
     challengeId = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name='deposits')
@@ -92,7 +99,10 @@ class Deposit(models.Model):
     version = models.CharField(max_length=50, blank=True, null=True)  # maps to "__v" in JSON
     def __str__(self):
         return f"Deposit {self.id} - {self.userId.firstName} - {self.mt5Account}"
-    
+  
+  
+# It keeps current and previews all created mt5Accounts and deposit data for a user .
+# It gets updated after every new deposit.
 class Transactions(models.Model):
     userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='mt5accounts')
     mt5Account = models.CharField(max_length=50, blank=True, null=True)
@@ -101,6 +111,8 @@ class Transactions(models.Model):
     depositBalance =models.CharField(max_length=50,blank=True, null=True)
     deposit=models.CharField(max_length=50,blank=True, null=True)
     status=models.CharField(max_length=50,blank=True, null=True)
+    dailyLoss = models.CharField(max_length=50,blank=True, null=True)
+    overAllLoss = models.CharField(max_length=50,blank=True, null=True)
     createdAt = models.DateTimeField(default=timezone.now)
     updatedAt = models.DateTimeField(default=timezone.now)
     #live or demo

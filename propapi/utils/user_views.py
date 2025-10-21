@@ -18,7 +18,7 @@ class CreateUserAccount(APIView):
 
             # Prepare filtered response
             response_data = {
-                "__id": user.id,
+                "_id": user.id,
                 "firstName": user.firstName,
                 "lastName": user.lastName,
                 "email": user.email,
