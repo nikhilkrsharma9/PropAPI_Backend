@@ -1,29 +1,28 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
+from rest_framework.test import APIRequestFactory
 from django.conf import settings
 from django.utils import timezone
 from ..models import User, Deposit, Challenge, Transactions
+from ..utils.deposit_views import AddDeposit
 import requests
+from rest_framework.test import APIRequestFactory
 
 BASE_URL = settings.BASE_URL
 
 
 class PhaseUpdate(APIView):
     """
-    Updates phase, losses, and account type for a user's MT5 account.
-    - Phase only moves forward
-    - Updates overall and daily loss only if profit is negative
-    - Resets losses to 0 if profit turns positive
-    - Updates Transactions type: demo (phase 0) or live (phase > 0)
+    Updates user MT5 account phase, losses, and account type.
+    Calls AddDeposit APIView internally when phase is upgraded.
     """
 
     def post(self, request):
-        # --- INPUT ---
         userId = request.data.get("userId")
         managerIndex = request.data.get("managerIndex")
         API_KEY = request.headers.get("x-api-key")
 
-        # --- VALIDATE INPUT ---
+        # --- VALIDATION ---
         if not userId:
             return Response({"error": "userId is required"}, status=400)
         if not managerIndex:
@@ -37,17 +36,13 @@ class PhaseUpdate(APIView):
         except User.DoesNotExist:
             return Response({"error": "User not found"}, status=404)
 
-        # --- FETCH MT5 ACCOUNT ---
         if not user.mt5Account:
             return Response({"error": "User does not have any MT5 account yet"}, status=404)
         mt5Account = user.mt5Account
 
-        # --- EXTERNAL API REQUEST ---
+        # --- FETCH MT5 ACCOUNT INFO ---
         url = f"{BASE_URL}/api/mt5/GetUserInfoByAccounts"
-        payload = {
-            "Manager_Index": int(managerIndex),
-            "MT5Accounts": [int(mt5Account)]
-        }
+        payload = {"Manager_Index": int(managerIndex), "MT5Accounts": [int(mt5Account)]}
         headers = {"Content-Type": "application/json", "x-api-key": API_KEY}
 
         try:
@@ -61,98 +56,155 @@ class PhaseUpdate(APIView):
             return Response({"error": "Invalid or empty response from MT5 server"}, status=400)
 
         acc_info = external_data[0]
-        profit = float(acc_info.get("Profit", 0))
+
+        # --- CALCULATIONS ---
+        accountType = user.accountType
+        profit = float(acc_info.get("Equity", 0)) - float(user.accountSize)
         balance = float(acc_info.get("Balance", 0))
         unrealized = float(acc_info.get("UnRealizedPL", 0))
         percent = (profit / balance) * 100 if balance > 0 else 0
 
-        # --- DETERMINE NEW PHASE ---
-        if percent >= 10:
-            new_phase = 4
-        elif percent >= 8:
-            new_phase = 3
-        elif percent >= 5:
-            new_phase = 2
-        elif percent >= 3:
-            new_phase = 1
+        # --- ACCOUNT TYPE CONFIG ---
+        if accountType == "Basic":
+            maxProfit = 3
+            overAllLossLimit = 8
+            dailyLossLimit = 5
+        elif accountType == "Silver":
+            maxProfit = 4
+            overAllLossLimit = 10
+            dailyLossLimit = 5
+        elif accountType == "Gold":
+            maxProfit = None
+            overAllLossLimit = 10
+            dailyLossLimit = 5
         else:
-            new_phase = 0
+            maxProfit = 3
+            overAllLossLimit = 8
+            dailyLossLimit = 5
 
-        updated_models = []
+        # --- PHASE DETERMINATION ---
+        currentPhase = getattr(user, "phase", 0)
+        newPhase = currentPhase
+        phaseMessage = "No phase upgrade"
 
-        # --- 1️⃣ Update User (phase forward only) ---
-        if new_phase > getattr(user, "phase", 0):
-            user.phase = new_phase
+        if maxProfit is not None and percent >= maxProfit:
+            if currentPhase == 0:
+                newPhase = 1
+                phaseMessage = f"Phase upgraded to 1 for reaching {maxProfit}% profit target."
+            elif currentPhase == 1:
+                newPhase = 2
+                phaseMessage = f"Phase upgraded to 2 (live) for reaching {maxProfit}% profit target."
+
+        new_mt5_account = None
+        new_deposit_id = None
+
+        # --- UPDATE USER PHASE ---
+        if newPhase > currentPhase:
+            user.phase = newPhase
+            if newPhase == 2:
+                user.accountType = "live"
             user.updatedAt = timezone.now()
             user.save()
-            updated_models.append("User")
 
-        # --- 2️⃣ Update Challenge(s) ---
-        challenges = Challenge.objects.filter(userId=user, mt5Account=mt5Account)
-        for ch in challenges:
-            if new_phase > int(ch.phase or 0):
-                ch.phase = new_phase
+            # --- CALL AddDeposit APIView SAFELY ---
+            latest_deposit = Deposit.objects.filter(userId=user).order_by("-createdAt").first()
+            if latest_deposit:
+                deposit_data = {
+                    "managerIndex": managerIndex,
+                    "userId": user.id,
+                    "challengeId": latest_deposit.challengeId.id if latest_deposit.challengeId else None,
+                    "deposit": latest_deposit.deposit,
+                    "balance": latest_deposit.accountSize,
+                    "status": "pending",
+                    "leverage": latest_deposit.leverage,
+                    "groupName": latest_deposit.groupName,
+                    "accountType": latest_deposit.accountType,
+                    "couponCode": latest_deposit.couponCode or "",
+                    "transactionId": "",
+                    "method": latest_deposit.method or "",
+                    "depositSS": latest_deposit.depositSS or "",
+                }
+
+                
+                factory = APIRequestFactory()
+                new_request = factory.post("/prop/AddDeposit/", deposit_data, format='json')
+                new_request.headers = {"x-api-key": API_KEY}
+
+                add_deposit_view = AddDeposit.as_view()
+                add_deposit_response = add_deposit_view(new_request)
+
+                if add_deposit_response.status_code == 201:
+                    phaseMessage += " | New MT5 account created successfully."
+                    response_json = add_deposit_response.data.get("data", {})
+                    new_mt5_account = response_json.get("mt5Account")
+                    new_deposit_id = response_json.get("depositId")
+                else:
+                    phaseMessage += f" | AddDeposit failed: {add_deposit_response.data.get('error')}"
+
+        # --- UPDATE CHALLENGES ---
+        for ch in Challenge.objects.filter(userId=user, mt5Account=mt5Account):
+            if newPhase > int(ch.phase or 0):
+                ch.phase = newPhase
                 ch.updatedAt = timezone.now()
                 ch.save()
-        if challenges.exists():
-            updated_models.append("Challenge")
 
-        # --- 3️⃣ Update Deposit(s) ---
-        deposits = Deposit.objects.filter(userId=user, mt5Account=mt5Account)
-        for dep in deposits:
-            if new_phase > int(getattr(dep, "phase", 0)):
-                dep.phase = new_phase
+        # --- UPDATE DEPOSITS ---
+        for dep in Deposit.objects.filter(userId=user, mt5Account=mt5Account):
+            if newPhase > int(getattr(dep, "phase", 0)):
+                dep.phase = newPhase
                 dep.updatedAt = timezone.now()
                 dep.save()
-        if deposits.exists():
-            updated_models.append("Deposit")
 
-        # --- 4️⃣ Update Transactions ---
-        txn, created = Transactions.objects.get_or_create(
+        # --- UPDATE TRANSACTIONS ---
+        txn, _ = Transactions.objects.get_or_create(
             userId=user,
             mt5Account=mt5Account,
             defaults={
-                "phase": new_phase,
-                "type": "demo" if new_phase == 0 else "live",
+                "phase": newPhase,
+                "type": "demo" if newPhase < 2 else "live",
                 "overAllLoss": "0.0",
                 "dailyLoss": "0.0"
             }
         )
-
-        # Phase forward only
-        if new_phase > int(txn.phase or 0):
-            txn.phase = new_phase
-            txn.type = "demo" if new_phase == 0 else "live"
+        if newPhase > int(txn.phase or 0):
+            txn.phase = newPhase
+            txn.type = "demo" if newPhase < 2 else "live"
             txn.updatedAt = timezone.now()
             txn.save()
-            updated_models.append("Transactions")
 
         # --- LOSS LOGIC ---
         if profit < 0:
-            txn.overAllLoss = str(abs(profit))
-            txn.dailyLoss = str(abs(unrealized)) if unrealized < 0 else "0.0"
+            overAllLossPercent = abs((profit / balance) * 100) if balance > 0 else 0
+            dailyLossPercent = abs((unrealized / balance) * 100) if balance > 0 else 0
+
+            if overAllLossPercent >= overAllLossLimit:
+                txn.overAllLoss = str(round(overAllLossPercent, 2))
+            if dailyLossPercent >= dailyLossLimit:
+                txn.dailyLoss = str(round(dailyLossPercent, 2))
         else:
             txn.overAllLoss = "0.0"
             txn.dailyLoss = "0.0"
 
         txn.updatedAt = timezone.now()
         txn.save()
-        if "Transactions" not in updated_models:
-            updated_models.append("Transactions")
 
         # --- RESPONSE ---
-        return Response({
-            "message": "Phase, type, and losses updated successfully",
+        response_payload = {
+            "message": phaseMessage if newPhase > currentPhase else "Phase, type, and losses updated successfully",
             "userId": userId,
             "mt5Account": mt5Account,
-            "profit %": f"{round(percent, 2)} %" ,
-            "phase": new_phase,
-            #"updated_models": list(set(updated_models)),
+            "profit %": f"{round(percent, 2)} %",
+            "phase": newPhase,
             "profit": profit,
             "unrealizedLoss": unrealized,
             "type": txn.type,
             "overAllLoss": txn.overAllLoss,
             "dailyLoss": txn.dailyLoss,
-            "external_data": acc_info
-        }, status=200)
- 
+            "accountType": user.accountType,
+        }
+
+        if new_mt5_account and new_deposit_id:
+            response_payload["newMT5Account"] = new_mt5_account
+            response_payload["newDepositId"] = new_deposit_id
+
+        return Response(response_payload, status=200)

@@ -124,7 +124,7 @@ class AddDeposit(APIView):
         # --- Save Deposit locally (only if both APIs succeeded) ---
         deposit_data = {
             "deposit": DepositAmount,
-            "balance": Balance,
+            "accountSize": Balance,
             "mt5Account": MT5Account,
             "status": Status,
             "userId": user.id,
@@ -152,9 +152,10 @@ class AddDeposit(APIView):
             user.mt5Account = MT5Account
             user.masterPassword = mt5_data.get("Master_Pwd")
             user.investorPassword = mt5_data.get("Investor_Pwd")
-            user.depositBalance = str(float(user.depositBalance or 0) + float(DepositAmount))
-            user.availableBalance = str(float(user.availableBalance or 0) + float(DepositAmount))
+            user.depositBalance =  float(DepositAmount)
+            user.availableBalance = float(DepositAmount)
             user.accountSize=depositbalance_response.get("Amount")
+            user.accountType = AccountType
             user.updatedAt = timezone.now()
             user.save()
 
@@ -163,23 +164,26 @@ class AddDeposit(APIView):
                 challenge.mt5Account = MT5Account
                 challenge.masterPassword = mt5_data.get("Master_Pwd")
                 challenge.investorPassword = mt5_data.get("Investor_Pwd")
-                challenge.balance = float(challenge.balance or 0) + float(DepositAmount)
+                challenge.balance = float(DepositAmount)
+                challenge.accountSize=depositbalance_response.get("Amount")
+                challenge.accountType = AccountType
                 challenge.updatedAt = timezone.now()
                 challenge.save()
 
         # --- Final Response ---
         response_data = {
-            #"depositId":id,
+            "depositId":deposit_obj.id,
             "userId": UserId,
+            "challengeId":ChallengeId,
             "deposit": str(DepositAmount),
-            "balance": str(Balance),
+            "accountSize": str(Balance),
             "mt5Account": MT5Account,
             "status": Status,
             "leverage": str(Leverage),
             "groupName": GroupName,
             "accountType": AccountType,
             "depositSS": DepositSS,
-            "couponCode": CouponCode,
+            "couponCode": CouponCode, 
             "challengeId": ChallengeId,
             "method": Method,
             "accountAllocated": False,
