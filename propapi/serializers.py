@@ -30,7 +30,6 @@ class UserSerializer(serializers.ModelSerializer):
             "masterPassword",
             "investorPassword",
             "accountSize",
-            "availableBalance",
             "phase",
             "depositBalance",
             "referalFromId",

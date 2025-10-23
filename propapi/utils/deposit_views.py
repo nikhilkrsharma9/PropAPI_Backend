@@ -153,7 +153,6 @@ class AddDeposit(APIView):
             user.masterPassword = mt5_data.get("Master_Pwd")
             user.investorPassword = mt5_data.get("Investor_Pwd")
             user.depositBalance =  float(DepositAmount)
-            user.availableBalance = float(DepositAmount)
             user.accountSize=depositbalance_response.get("Amount")
             user.accountType = AccountType
             user.updatedAt = timezone.now()
@@ -164,7 +163,7 @@ class AddDeposit(APIView):
                 challenge.mt5Account = MT5Account
                 challenge.masterPassword = mt5_data.get("Master_Pwd")
                 challenge.investorPassword = mt5_data.get("Investor_Pwd")
-                challenge.balance = float(DepositAmount)
+                challenge.deposit = float(DepositAmount)
                 challenge.accountSize=depositbalance_response.get("Amount")
                 challenge.accountType = AccountType
                 challenge.updatedAt = timezone.now()

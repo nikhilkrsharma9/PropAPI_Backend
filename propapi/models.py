@@ -42,7 +42,6 @@ class User(models.Model):
     investorPassword = models.CharField(max_length=50, blank=True, null=True)
     accountSize = models.CharField(max_length=50, blank=True, null=True)
     accountType = models.CharField(max_length=50, blank=True, null=True)
-    availableBalance = models.CharField(max_length=50, blank=True, null=True)
     phase = models.IntegerField(default=0)
     depositBalance = models.CharField(max_length=50, blank=True, null=True)
     referalFromId = models.CharField(max_length=50, blank=True, null=True)
@@ -61,9 +60,9 @@ class User(models.Model):
 class Challenge(models.Model):
     userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='challenges')
     mt5Account = models.CharField(max_length=50, blank=True, null=True)
-    type = models.CharField(max_length=50, blank=True, null=True)
+    demoOrLive = models.CharField(max_length=50, blank=True, null=True)
     deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
-    balance = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    
     phase = models.CharField(max_length=50, blank=True, null=True)
     reason = models.CharField(max_length=255, blank=True, null=True)
     status = models.CharField(max_length=50, blank=True, null=True)
@@ -110,7 +109,6 @@ class Transactions(models.Model):
     mt5Account = models.CharField(max_length=50, blank=True, null=True)
     accountType = models.CharField(max_length=50,blank=True, null=True)
     phase = models.CharField(max_length=50,blank=True, null=True)
-    depositBalance =models.CharField(max_length=50,blank=True, null=True)
     deposit=models.CharField(max_length=50,blank=True, null=True)
     status=models.CharField(max_length=50,blank=True, null=True)
     dailyLoss = models.CharField(max_length=50,blank=True, null=True)
@@ -119,7 +117,7 @@ class Transactions(models.Model):
     createdAt = models.DateTimeField(default=timezone.now)
     updatedAt = models.DateTimeField(default=timezone.now)
     #live or demo
-    type = models.CharField(max_length=50,blank=True, null=True)
+    demoOrLive = models.CharField(max_length=50,blank=True, null=True)
     def __str__(self):
         return f"Transaction -{self.id} ||  User-{self.userId.firstName} || mt5Account {self.mt5Account} "
 

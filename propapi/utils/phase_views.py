@@ -130,6 +130,8 @@ class PhaseUpdate(APIView):
 
         # --- UPDATE CHALLENGES ---
         for ch in Challenge.objects.filter(userId=user, mt5Account=mt5Account):
+            ch.demoOrLive= "demo" if newPhase < 2 else "live"
+            ch.save()
             if newPhase > int(ch.phase or 0):
                 ch.phase = newPhase
                 ch.updatedAt = timezone.now()
@@ -140,7 +142,7 @@ class PhaseUpdate(APIView):
             userId=user, mt5Account=mt5Account,
             defaults={
                 "phase": newPhase,
-                "type": "demo" if newPhase < 2 else "live",
+                "demoOrLive": "demo" if newPhase < 2 else "live",
                 "overAllLoss": "0.0",
                 "dailyLoss": "0.0",
                 "dailyLossDate": timezone.localdate(),
@@ -149,8 +151,6 @@ class PhaseUpdate(APIView):
 
         txn.accountType = accountType
         txn.deposit = user.depositBalance
-        txn.depositBalance = user.depositBalance
-
         # --- AUTO RESET DAILY LOSS VIA CRON ---
         today = timezone.localdate()
         if txn.dailyLossDate != today:
@@ -224,7 +224,7 @@ class PhaseUpdate(APIView):
             "phase": newPhase,
             "profitNLoss": profitNLoss,
             "unrealizedLoss": unrealized,
-            "type": txn.type,
+            "demoOrLive": txn.demoOrLive,
             "overAllLoss": txn.overAllLoss,
             "dailyLoss": txn.dailyLoss,
             "accountType": user.accountType,

@@ -27,9 +27,8 @@ class AddChallenge(APIView):
                 "userId": challenge.userId.id,
                 "challengeId":challenge.id,
                 "mt5Account": challenge.mt5Account,
-                "type": challenge.type,
+                "demoOrLive": challenge.demoOrLive,
                 "deposit": challenge.deposit,
-                "balance": challenge.balance or "000",
                 "phase": challenge.phase,
                 "reason": challenge.reason,
                 "status": challenge.status,
@@ -37,7 +36,6 @@ class AddChallenge(APIView):
                 "leverage": challenge.leverage,
                 "masterPassword": challenge.masterPassword,
                 "investorPassword": challenge.investorPassword,
-                
                 "createdAt": challenge.createdAt.isoformat(),
                 "updatedAt": challenge.updatedAt.isoformat(),
                 "version": challenge.version
