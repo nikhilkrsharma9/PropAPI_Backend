@@ -169,7 +169,6 @@ class AddDeposit(APIView):
                 challenge.accountType = AccountType
                 challenge.updatedAt = timezone.now()
                 challenge.save()
-
         # --- Final Response ---
         response_data = {
             "depositId":deposit_obj.id,

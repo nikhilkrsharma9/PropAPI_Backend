@@ -6,15 +6,16 @@ from django.utils import timezone
 from ..models import User, Deposit, Challenge, Transactions
 from ..utils.deposit_views import AddDeposit
 import requests
-from rest_framework.test import APIRequestFactory
 
 BASE_URL = settings.BASE_URL
-
 
 class PhaseUpdate(APIView):
     """
     Updates user MT5 account phase, losses, and account type.
-    Calls AddDeposit APIView internally when phase is upgraded.
+    - Tracks highest daily loss of the day (resets automatically via cron)
+    - Tracks peak overall loss (never resets)
+    - Disables MT5 account if dailyLoss or overAllLoss limit is reached
+    - Calls AddDeposit APIView internally when phase upgrades
     """
 
     def post(self, request):
@@ -22,13 +23,8 @@ class PhaseUpdate(APIView):
         managerIndex = request.data.get("managerIndex")
         API_KEY = request.headers.get("x-api-key")
 
-        # --- VALIDATION ---
-        if not userId:
-            return Response({"error": "userId is required"}, status=400)
-        if not managerIndex:
-            return Response({"error": "managerIndex is required"}, status=400)
-        if not API_KEY:
-            return Response({"error": "x-api-key header is required"}, status=400)
+        if not userId or not managerIndex or not API_KEY:
+            return Response({"error": "userId, managerIndex and x-api-key header are required"}, status=400)
 
         # --- FETCH USER ---
         try:
@@ -59,28 +55,20 @@ class PhaseUpdate(APIView):
 
         # --- CALCULATIONS ---
         accountType = user.accountType
-        profit = float(acc_info.get("Equity", 0)) - float(user.accountSize)
+        profitNLoss = float(acc_info.get("Equity", 0)) - float(user.accountSize)
         balance = float(acc_info.get("Balance", 0))
         unrealized = float(acc_info.get("UnRealizedPL", 0))
-        percent = (profit / balance) * 100 if balance > 0 else 0
+        percent = (profitNLoss / float(user.accountSize)) * 100 if float(user.accountSize) > 0 else 0
 
         # --- ACCOUNT TYPE CONFIG ---
         if accountType == "Basic":
-            maxProfit = 3
-            overAllLossLimit = 8
-            dailyLossLimit = 5
+            maxProfit, overAllLossLimit, dailyLossLimit = 3, 8, 5
         elif accountType == "Silver":
-            maxProfit = 4
-            overAllLossLimit = 10
-            dailyLossLimit = 5
+            maxProfit, overAllLossLimit, dailyLossLimit = 4, 10, 5
         elif accountType == "Gold":
-            maxProfit = None
-            overAllLossLimit = 10
-            dailyLossLimit = 5
+            maxProfit, overAllLossLimit, dailyLossLimit = None, 10, 5
         else:
-            maxProfit = 3
-            overAllLossLimit = 8
-            dailyLossLimit = 5
+            maxProfit, overAllLossLimit, dailyLossLimit = 3, 8, 5
 
         # --- PHASE DETERMINATION ---
         currentPhase = getattr(user, "phase", 0)
@@ -106,7 +94,7 @@ class PhaseUpdate(APIView):
             user.updatedAt = timezone.now()
             user.save()
 
-            # --- CALL AddDeposit APIView SAFELY ---
+            # --- CALL AddDeposit ---
             latest_deposit = Deposit.objects.filter(userId=user).order_by("-createdAt").first()
             if latest_deposit:
                 deposit_data = {
@@ -125,7 +113,6 @@ class PhaseUpdate(APIView):
                     "depositSS": latest_deposit.depositSS or "",
                 }
 
-                
                 factory = APIRequestFactory()
                 new_request = factory.post("/prop/AddDeposit/", deposit_data, format='json')
                 new_request.headers = {"x-api-key": API_KEY}
@@ -148,54 +135,94 @@ class PhaseUpdate(APIView):
                 ch.updatedAt = timezone.now()
                 ch.save()
 
-        # --- UPDATE DEPOSITS ---
-        for dep in Deposit.objects.filter(userId=user, mt5Account=mt5Account):
-            if newPhase > int(getattr(dep, "phase", 0)):
-                dep.phase = newPhase
-                dep.updatedAt = timezone.now()
-                dep.save()
-
-        # --- UPDATE TRANSACTIONS ---
+        # --- FETCH OR CREATE TRANSACTION ---
         txn, _ = Transactions.objects.get_or_create(
-            userId=user,
-            mt5Account=mt5Account,
+            userId=user, mt5Account=mt5Account,
             defaults={
                 "phase": newPhase,
                 "type": "demo" if newPhase < 2 else "live",
                 "overAllLoss": "0.0",
-                "dailyLoss": "0.0"
+                "dailyLoss": "0.0",
+                "dailyLossDate": timezone.localdate(),
             }
         )
-        if newPhase > int(txn.phase or 0):
-            txn.phase = newPhase
-            txn.type = "demo" if newPhase < 2 else "live"
-            txn.updatedAt = timezone.now()
-            txn.save()
 
-        # --- LOSS LOGIC ---
-        if profit < 0:
-            overAllLossPercent = abs((profit / balance) * 100) if balance > 0 else 0
-            dailyLossPercent = abs((unrealized / balance) * 100) if balance > 0 else 0
+        txn.accountType = accountType
+        txn.deposit = user.depositBalance
+        txn.depositBalance = user.depositBalance
 
-            if overAllLossPercent >= overAllLossLimit:
-                txn.overAllLoss = str(round(overAllLossPercent, 2))
-            if dailyLossPercent >= dailyLossLimit:
-                txn.dailyLoss = str(round(dailyLossPercent, 2))
-        else:
-            txn.overAllLoss = "0.0"
+        # --- AUTO RESET DAILY LOSS VIA CRON ---
+        today = timezone.localdate()
+        if txn.dailyLossDate != today:
             txn.dailyLoss = "0.0"
+            txn.dailyLossDate = today
+            txn.save(update_fields=["dailyLoss", "dailyLossDate"])
+
+        # --- PEAK LOSS TRACKING & DISABLE LOGIC ---
+        mt5_disabled = False
+        disable_reason = ""
+
+        if profitNLoss < 0:
+            overAllLossPercent = abs((profitNLoss / float(user.accountSize)) * 100) if float(user.accountSize) > 0 else 0
+            dailyLossPercent = abs((unrealized / float(user.accountSize)) * 100) if float(user.accountSize) > 0 else 0
+
+            # Track peak daily loss
+            if dailyLossPercent > float(txn.dailyLoss or 0.0):
+                txn.dailyLoss = str(round(dailyLossPercent, 2))
+
+            # Track peak overall loss (never resets)
+            if overAllLossPercent > float(txn.overAllLoss or 0.0):
+                txn.overAllLoss = str(round(overAllLossPercent, 2))
+
+            # Disable MT5 if either limit exceeded
+            if overAllLossPercent >= overAllLossLimit or dailyLossPercent >= dailyLossLimit:
+                disable_url = f"{BASE_URL}/api/mt5/EnableProfileAccount"
+                params = {"Manager_Index": managerIndex, "MT5Account": mt5Account, "Status": 0}
+                headers = {"x-api-key": API_KEY}
+                try:
+                    requests.get(disable_url, headers=headers, params=params, timeout=10)
+                    mt5_disabled = True
+                    disable_reason = "MT5 account disabled due to "
+                    if overAllLossPercent >= overAllLossLimit:
+                        disable_reason += f"overall loss {overAllLossPercent}% "
+                    if dailyLossPercent >= dailyLossLimit:
+                        disable_reason += f"daily loss {dailyLossPercent}%"
+
+                    # Nullify user & challenge credentials
+                    user.mt5Account = None
+                    user.investorPassword = None
+                    user.masterPassword = None
+                    user.accountType = None
+                    user.phase = 0
+                    user.save()
+
+                    for ch in Challenge.objects.filter(userId=user, mt5Account=mt5Account):
+                        ch.mt5Account = None
+                        ch.masterPassword = None
+                        ch.investorPassword = None
+                        ch.accountType = None
+                        ch.phase = 0
+                        ch.save()
+                except Exception:
+                    mt5_disabled = True
+                    disable_reason = "MT5 disable attempt failed but loss exceeded"
+        else:
+            txn.overAllLoss = txn.overAllLoss or "0.0"
 
         txn.updatedAt = timezone.now()
         txn.save()
 
         # --- RESPONSE ---
+        if mt5_disabled:
+            phaseMessage += f" | {disable_reason}"
+
         response_payload = {
             "message": phaseMessage if newPhase > currentPhase else "Phase, type, and losses updated successfully",
             "userId": userId,
             "mt5Account": mt5Account,
-            "profit %": f"{round(percent, 2)} %",
+            "profitNLoss %": f"{round(percent, 2)} %",
             "phase": newPhase,
-            "profit": profit,
+            "profitNLoss": profitNLoss,
             "unrealizedLoss": unrealized,
             "type": txn.type,
             "overAllLoss": txn.overAllLoss,

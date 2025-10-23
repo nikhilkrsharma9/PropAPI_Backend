@@ -115,6 +115,7 @@ class Transactions(models.Model):
     status=models.CharField(max_length=50,blank=True, null=True)
     dailyLoss = models.CharField(max_length=50,blank=True, null=True)
     overAllLoss = models.CharField(max_length=50,blank=True, null=True)
+    dailyLossDate = models.DateField(default=timezone.now)
     createdAt = models.DateTimeField(default=timezone.now)
     updatedAt = models.DateTimeField(default=timezone.now)
     #live or demo
