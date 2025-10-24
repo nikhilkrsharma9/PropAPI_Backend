@@ -123,3 +123,14 @@ class Transactions(models.Model):
         return f"Transaction -{self.id} ||  User-{self.userId.firstName} || mt5Account {self.mt5Account} "
 
     
+class TradingDays(models.Model):
+    userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='tradingdays')
+    challengeId = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name='tradingdays')
+    mt5Account = models.CharField(max_length=50,blank=True, null=True)
+    accountType=models.CharField(max_length=50,blank=True, null=True) 
+    accountSize=models.CharField(max_length=50,blank=True, null=True)
+    deposit=models.CharField(max_length=50,blank=True, null=True)
+    profitNLoss=models.CharField(max_length=50,blank=True, null=True)
+    date = models.DateTimeField(default=timezone.now)
+    createdAt = models.DateTimeField(default=timezone.now)
+    updatedAt = models.DateTimeField(default=timezone.now)

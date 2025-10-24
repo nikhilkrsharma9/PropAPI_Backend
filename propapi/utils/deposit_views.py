@@ -134,6 +134,7 @@ class AddDeposit(APIView):
             "depositSS": DepositSS,
             "couponCode": CouponCode,
             "challengeId": ChallengeId,
+            "transactionId":TransactionId, 
             "method": Method,
             "accountAllocated": False,
             "createdAt": timezone.now(),

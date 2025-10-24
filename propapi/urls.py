@@ -6,6 +6,7 @@ from .utils.manager_views import *
 from .utils.challenge_views import *
 from .utils.deposit_views import *
 from.utils.phase_views import *
+from.utils.enableTradingDays_views import *
  
 urlpatterns = [
     path("prop/CreateUser/",CreateUserAccount.as_view(),name = "prop/CreateUser"),
@@ -14,5 +15,6 @@ urlpatterns = [
     path("prop/AddChallenge/",AddChallenge.as_view(),name = "prop/AddChallenge"),
     path("prop/AddDeposit/",AddDeposit.as_view(), name = "prop/AddDeposit"),
     path("prop/PhaseUpdate/",PhaseUpdate.as_view(),name="prop/PhaseUpdate"),
+    path("prop/EnableTradingDays/",EnableTradingDays.as_view(),name = "prop/EnableTradingDays"),
 ]
  
