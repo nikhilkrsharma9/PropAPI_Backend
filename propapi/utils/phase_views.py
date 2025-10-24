@@ -151,6 +151,7 @@ class PhaseUpdate(APIView):
 
         txn.accountType = accountType
         txn.deposit = user.depositBalance
+        txn.accountSize=user.accountSize
         # --- AUTO RESET DAILY LOSS VIA CRON ---
         today = timezone.localdate()
         if txn.dailyLossDate != today:

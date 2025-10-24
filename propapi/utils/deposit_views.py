@@ -50,9 +50,9 @@ class AddDeposit(APIView):
         challenge = None
         if ChallengeId:
             try:
-                challenge = Challenge.objects.get(id=ChallengeId)
+                challenge = Challenge.objects.get(id=ChallengeId, userId=user)  # <-- ensure it belongs to user
             except Challenge.DoesNotExist:
-                return Response({"error": "Challenge not found"}, status=404)
+                return Response({"error": "Challenge not found for this user"}, status=404)
 
         # --- Generate unique MT5 account if not provided ---
         if not MT5Account:

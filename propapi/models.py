@@ -110,6 +110,7 @@ class Transactions(models.Model):
     accountType = models.CharField(max_length=50,blank=True, null=True)
     phase = models.CharField(max_length=50,blank=True, null=True)
     deposit=models.CharField(max_length=50,blank=True, null=True)
+    accountSize=models.CharField(max_length=50,blank=True, null=True)
     status=models.CharField(max_length=50,blank=True, null=True)
     dailyLoss = models.CharField(max_length=50,blank=True, null=True)
     overAllLoss = models.CharField(max_length=50,blank=True, null=True)
