@@ -116,12 +116,14 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+#TIME_ZONE = 'UTC'
 
 USE_I18N = True
 
-USE_TZ = True
+#USE_TZ = True
 
+TIME_ZONE = 'Asia/Kolkata'
+USE_TZ = True
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
@@ -144,3 +146,45 @@ API_URL = os.getenv("API_URL")
 API_KEY = os.getenv("API_KEY")
 BASE_URL = os.getenv("BASE_URL")
 ADDUSER = os.getenv("ADDUSER")
+
+
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '[{asctime}] [{levelname}] {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        # ✅ File handler supports UTF-8, emojis safe here
+        'scheduler_file': {
+            'level': 'INFO',
+            'class': 'logging.FileHandler',
+            'filename': os.path.join(BASE_DIR, 'scheduler.log'),
+            'formatter': 'verbose',
+            'encoding': 'utf-8',   # <-- IMPORTANT
+        },
+        # ⚠️ Console handler without emojis
+        'scheduler_console': {
+            'level': 'INFO',
+            'class': 'logging.StreamHandler',
+            'formatter': 'verbose',
+        },
+    },
+    'loggers': {
+        'scheduler': {
+            # 👇 Only file handler (comment out console)
+            'handlers': ['scheduler_file'],  
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}
+ 
