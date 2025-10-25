@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'propapi',
     'rest_framework',
     'django_crontab',
+    'djangoviz'
 ]
 
 MIDDLEWARE = [
