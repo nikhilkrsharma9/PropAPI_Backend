@@ -123,6 +123,29 @@ class Transactions(models.Model):
         return f"Transaction -{self.id} ||  User-{self.userId.firstName} || mt5Account {self.mt5Account} "
 
     
+class AccountTypeLimits(models.Model):
+    ACCOUNT_CHOICES = [
+        ("Basic", "Basic"),
+        ("Silver", "Silver"),
+        ("Gold", "Gold"),
+    ]
+    PHASE_CHOICES = [
+        (1, "Phase 1"),
+        (2, "Phase 2"),
+        (3, "Phase 3"),
+    ]
+    accountType = models.CharField(max_length=20, choices=ACCOUNT_CHOICES)
+    phase = models.IntegerField(default =None,choices=PHASE_CHOICES)
+    maxProfit = models.FloatField(null=True, blank=True)       # e.g., 3, 4, 5%
+    overAllLossLimit = models.FloatField(null=True, blank=True)  # e.g., 8, 10%
+    dailyLossLimit = models.FloatField(null=True, blank=True)    # e.g., 5%
+    updatedAt = models.DateTimeField(default=timezone.now)
+    class Meta:
+        unique_together = ("accountType", "phase")  # ensures one record per accountType-phase combo
+    def __str__(self):
+        return f"{self.accountType} | Phase {self.phase} | MaxProfit: {self.maxProfit}%, OverallLoss: {self.overAllLossLimit}%, DailyLoss: {self.dailyLossLimit}%"
+
+    
 class TradingDays(models.Model):
     userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='tradingdays')
     challengeId = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name='tradingdays')

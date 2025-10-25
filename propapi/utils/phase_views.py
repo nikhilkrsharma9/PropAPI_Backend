@@ -5,6 +5,7 @@ from django.conf import settings
 from django.utils import timezone
 from ..models import User, Deposit, Challenge, Transactions
 from ..utils.deposit_views import AddDeposit
+from ..models import AccountTypeLimits
 import requests
 
 BASE_URL = settings.BASE_URL
