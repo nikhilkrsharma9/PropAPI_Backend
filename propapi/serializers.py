@@ -31,7 +31,7 @@ class UserSerializer(serializers.ModelSerializer):
             "investorPassword",
             "accountSize",
             "phase",
-            "depositBalance",
+            "deposit",
             "referalFromId",
             "referralFromUserId",
             "calculatedLoss",

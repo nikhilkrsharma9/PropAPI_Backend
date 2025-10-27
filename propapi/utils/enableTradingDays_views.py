@@ -63,7 +63,7 @@ class EnableTradingDays(APIView):
                     "mt5Account": user.mt5Account,
                     "accountType": user.accountType,
                     "accountSize": user.accountSize,
-                    "deposit": user.depositBalance,
+                    "deposit": user.deposit,
                     "profitNLoss": "0.0",
                     "createdAt": timezone.now(),
                     "updatedAt": timezone.now()

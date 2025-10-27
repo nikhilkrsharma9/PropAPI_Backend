@@ -41,7 +41,7 @@ class User(models.Model):
     accountSize = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     accountType = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     phase = models.IntegerField(default=0, db_index=True)
-    depositBalance = models.CharField(max_length=50, blank=True, null=True, db_index=True)
+    deposit = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     referalFromId = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     referralFromUserId = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     calculatedLoss = models.FloatField(default=0, db_index=True)
