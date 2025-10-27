@@ -84,7 +84,7 @@ WSGI_APPLICATION = 'prop.wsgi.application'
 DATABASES = {
     'default': {  # PostgreSQL as the secondary database
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'propdb',
+        'NAME': 'Propdb1',
         'USER': 'postgres',
         'PASSWORD': 'raisenikhil',
         'HOST': 'localhost',
