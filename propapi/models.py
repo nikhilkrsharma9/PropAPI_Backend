@@ -140,21 +140,44 @@ class Transactions(models.Model):
 
 # --- AccountTypeLimits Model ---
 class AccountTypeLimits(models.Model):
-    ACCOUNT_CHOICES = [("Basic", "Basic"), ("Silver", "Silver"), ("Gold", "Gold")]
-    PHASE_CHOICES = [(1, "Phase 1"), (2, "Phase 2"), (3, "Phase 3")]
+    ACCOUNT_CHOICES = [
+        ("Basic", "Basic"),
+        ("Silver", "Silver"),
+        ("Gold", "Gold"),
+    ]
+    PHASE_CHOICES = [
+        (1, "Phase 1"),
+        (2, "Phase 2"),
+        (3, "Phase 3"),
+    ]
+    MODE_CHOICES = [
+        ("demo", "Demo"),
+        ("live", "Live"),
+    ]
 
     accountType = models.CharField(max_length=20, choices=ACCOUNT_CHOICES, db_index=True)
     phase = models.IntegerField(default=None, choices=PHASE_CHOICES, db_index=True)
+    demoOrLive = models.CharField(max_length=10, choices=MODE_CHOICES, default="demo", db_index=True)
+
     maxProfit = models.FloatField(null=True, blank=True, db_index=True)
     overAllLossLimit = models.FloatField(null=True, blank=True, db_index=True)
     dailyLossLimit = models.FloatField(null=True, blank=True, db_index=True)
+
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
 
     class Meta:
-        unique_together = ("accountType", "phase")
+        unique_together = ("accountType", "phase", "demoOrLive")
+        indexes = [
+            models.Index(fields=["accountType", "phase", "demoOrLive"]),
+        ]
 
     def __str__(self):
-        return f"{self.accountType} | Phase {self.phase} | MaxProfit: {self.maxProfit}%, OverallLoss: {self.overAllLossLimit}%, DailyLoss: {self.dailyLossLimit}%"
+        return (
+            f"{self.accountType} | Phase {self.phase} | {self.demoOrLive.title()} | "
+            f"MaxProfit: {self.maxProfit}%, "
+            f"OverallLoss: {self.overAllLossLimit}%, "
+            f"DailyLoss: {self.dailyLossLimit}%"
+        )
 
 
 # --- TradingDays Model ---
@@ -167,6 +190,9 @@ class TradingDays(models.Model):
     deposit = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     profitNLoss = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     date = models.DateTimeField(default=timezone.now, db_index=True)
+    maxProfit = models.CharField(max_length=50, blank=True, null=True, default="0")
+    dailyLoss = models.CharField(max_length=50, blank=True, null=True, default="0")
+    overAllLoss = models.CharField(max_length=50, blank=True, null=True, default="0")
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
 

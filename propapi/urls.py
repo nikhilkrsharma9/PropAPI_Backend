@@ -8,6 +8,7 @@ from .utils.deposit_views import *
 from .utils.phase_views import *
 from .utils.enableTradingDays_views import *
 from .utils.accounttypelimits_views import *
+from .utils.tradingDaysPhasesUpdate_views import *
  
 urlpatterns = [
     path("prop/CreateUser/",CreateUserAccount.as_view(),name = "prop/CreateUser"),
@@ -18,5 +19,6 @@ urlpatterns = [
     path("prop/PhaseUpdate/",PhaseUpdate.as_view(),name="prop/PhaseUpdate"),
     path("prop/EnableTradingDays/",EnableTradingDays.as_view(),name = "prop/EnableTradingDays"),
     path("prop/UpdateAccountTypeLimits/",UpdateAccountTypeLimits.as_view(),name="prop/UpdateAccountTypeLimits"),
+    path("prop/TradingDaysUpdate/",PhaseUpdateDaily.as_view(),name="prop/TradingDaysUpdate"),  
 ]
  

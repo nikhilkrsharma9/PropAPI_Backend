@@ -25,6 +25,7 @@ class UpdateAccountTypeLimits(APIView):
         maxProfit = request.data.get("maxProfit")
         overAllLossLimit = request.data.get("overAllLossLimit")
         dailyLossLimit = request.data.get("dailyLossLimit")
+        demoOrLive = request.data.get("demoOrLive")
 
         # Validate required fields
         if not accountType or phase is None:
@@ -55,7 +56,7 @@ class UpdateAccountTypeLimits(APIView):
             obj.overAllLossLimit = float(overAllLossLimit)
         if dailyLossLimit is not None:
             obj.dailyLossLimit = float(dailyLossLimit)
-
+        obj.demoOrLive=demoOrLive
         obj.updatedAt = timezone.now()
         obj.save()
 

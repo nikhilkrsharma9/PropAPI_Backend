@@ -36,7 +36,7 @@ class CreateUserAccount(APIView):
                 "investorPassword": user.investorPassword or "000",
                 "accountSize": user.accountSize or "000",
                 "phase": user.phase,
-                "depositBalance": user.depositBalance or "000",
+                "deposit": user.deposit or "000",
                 "referalFromId": user.referalFromId or "undefined",
                 "referralFromUserId": user.referralFromUserId,
                 "calculatedLoss": user.calculatedLoss,

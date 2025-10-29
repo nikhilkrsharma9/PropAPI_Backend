@@ -65,11 +65,17 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
     profitNLoss = equity - account_size
     percent = (profitNLoss / account_size * 100).quantize(Decimal("0.01")) if account_size > 0 else Decimal("0.00")
 
-    accountType = user.accountType
+    accountType = user.accountType or "Basic"
+    accountType_normalized = accountType.strip().capitalize()
     currentPhase = getattr(user, "phase", 1) or 1
 
     # --- FETCH LIMITS FROM DB ---
-    limits_obj = AccountTypeLimits.objects.filter(accountType=accountType, phase=currentPhase).first()
+    demoOrLive = "demo" if currentPhase < 3 else "live"
+
+    limits_obj = AccountTypeLimits.objects.filter(
+        accountType__iexact=accountType_normalized,
+        phase=currentPhase,
+    ).first()
 
     def _safe_limit(val):
         return Decimal("Infinity") if val is None else Decimal(str(val))
@@ -79,26 +85,36 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
         overAllLossLimit = _safe_limit(limits_obj.overAllLossLimit)
         dailyLossLimit = _safe_limit(limits_obj.dailyLossLimit)
     else:
-        maxProfit = overAllLossLimit = dailyLossLimit = Decimal("Infinity")
+        maxProfit, overAllLossLimit, dailyLossLimit = Decimal("Infinity"), Decimal("5"), Decimal("8")
 
     # --- PHASE DETERMINATION ---
     newPhase = currentPhase
     phaseMessage = "No phase upgrade"
     new_mt5_account, new_deposit_id = None, None
 
+    # --- Phase upgrade based on profit ---
     if maxProfit != Decimal("Infinity") and percent >= maxProfit:
         if currentPhase == 1:
             newPhase = 2
             phaseMessage = f"Phase upgraded to 2 for reaching {maxProfit}% profit target."
         elif currentPhase == 2:
             newPhase = 3
-            phaseMessage = f"Phase upgraded to 3 (live) for reaching {maxProfit}% profit target."
+            phaseMessage = f"Phase upgraded to 3 for reaching {maxProfit}% profit target."
 
-    # --- UPDATE USER PHASE + CALL ADDDEPOSIT ---
+    # --- Determine LIVE phase per accountType ---
+    if (
+        (accountType_normalized == "Gold" and newPhase >= 1)
+        or (accountType_normalized == "Basic" and newPhase >= 2)
+        or (accountType_normalized == "Silver" and newPhase >= 3)
+    ):
+        demoOrLive = "live"
+    else:
+        demoOrLive = "demo"
+
+    # --- UPDATE USER PHASE + ADDDEPOSIT ---
     if newPhase > currentPhase:
         user.phase = newPhase
-        if newPhase >= 3:
-            user.accountType = "live"
+        user.demoOrLive = demoOrLive
         user.updatedAt = timezone.now()
         user.save()
 
@@ -124,7 +140,6 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
             new_request = factory.post("/prop/AddDeposit/", deposit_data, format='json')
             new_request.headers = {"x-api-key": API_KEY}
             add_deposit_view = AddDeposit.as_view()
-
             add_deposit_response = add_deposit_view(new_request)
 
             if getattr(add_deposit_response, "status_code", None) == 201:
@@ -145,9 +160,9 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
                 err = getattr(add_deposit_response, "data", str(add_deposit_response))
                 phaseMessage += f" | AddDeposit failed: {err}"
 
-    # --- UPDATE CHALLENGE PHASE + TYPE ---
+    # --- UPDATE CHALLENGE PHASE + demo/live sync ---
     for ch in Challenge.objects.filter(userId=user, mt5Account=mt5Account):
-        ch.demoOrLive = "demo" if newPhase < 2 else "live"
+        ch.demoOrLive = demoOrLive
         if newPhase > int(ch.phase or 0):
             ch.phase = newPhase
         ch.updatedAt = timezone.now()
@@ -158,13 +173,16 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
         userId=user, mt5Account=mt5Account,
         defaults={
             "phase": newPhase,
-            "demoOrLive": "demo" if newPhase < 2 else "live",
+            "demoOrLive": demoOrLive,
             "overAllLoss": "0.0",
             "dailyLoss": "0.0",
             "dailyLossDate": timezone.localdate(),
         }
     )
-    txn.accountType = accountType
+
+    txn.phase = newPhase
+    txn.demoOrLive = demoOrLive
+    txn.accountType = accountType_normalized
     txn.deposit = user.deposit
     txn.accountSize = user.accountSize
 
@@ -237,7 +255,7 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
         "phase": newPhase,
         "profitNLoss": str(profitNLoss),
         "unrealizedLoss": str(unrealized),
-        "demoOrLive": txn.demoOrLive,
+        "demoOrLive": demoOrLive,
         "overAllLoss": txn.overAllLoss,
         "dailyLoss": txn.dailyLoss,
         "accountType": user.accountType,
