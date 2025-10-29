@@ -75,7 +75,8 @@ class AddDeposit(APIView):
                     "MT5Account": MT5Account,
                     "Balance": Balance,
                     "Leverage": Leverage,
-                    "Group_Name": GroupName
+                    "Group_Name": GroupName,
+                    "Name":user.firstName,
                 },
                 headers=headers,
                 timeout=10
@@ -194,6 +195,6 @@ class AddDeposit(APIView):
         return Response({
             "message": "Deposit added successfully",
             "data": response_data,
-            #"adduser_response": adduser_response,
-            #"depositbalance_response": depositbalance_response
+            "adduser_response": adduser_response,
+            "depositbalance_response": depositbalance_response
         }, status=201)
