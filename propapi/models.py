@@ -193,6 +193,7 @@ class TradingDays(models.Model):
     maxProfit = models.CharField(max_length=50, blank=True, null=True, default="0")
     dailyLoss = models.CharField(max_length=50, blank=True, null=True, default="0")
     overAllLoss = models.CharField(max_length=50, blank=True, null=True, default="0")
+    requiredProfitableDays = models.CharField(max_length=50, blank=True, null=True, default="0")
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
 
