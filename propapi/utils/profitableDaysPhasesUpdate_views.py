@@ -215,6 +215,7 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
                 for ch in Challenge.objects.filter(userId=user, mt5Account=final_mt5):
                     ch.mt5Account = None
                     ch.accountType = None
+                    ch.status="Disabled"
                     ch.phase = 0
                     ch.save()
             except Exception:
@@ -232,7 +233,6 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
             required_Trading_Days = 1
             profitable_Trading_Days = 1 if profitNLoss > 0 else 0
 
-            # Create first trading day entry
             TradingDays.objects.create(
                 userId=user,
                 challengeId=latest_challenge,
@@ -252,7 +252,7 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
             )
 
         else:
-            # --- Count distinct past trading days ---
+            # --- Count total trading days (distinct) ---
             total_existing_days = TradingDays.objects.filter(
                 userId=user,
                 challengeId=latest_challenge,
@@ -261,39 +261,30 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
             ).values("date").distinct().count()
             required_Trading_Days = total_existing_days + 1
 
-            # --- Fetch last trading record ---
-            last_record = TradingDays.objects.filter(
-                userId=user,
-                challengeId=latest_challenge,
-                mt5Account=str(final_mt5)
-            ).order_by("-date").first()
-
-            # --- Has a profitable record already been counted today? ---
-            profitable_today_exists = TradingDays.objects.filter(
+            # --- Get or create today’s trading record ---
+            trading_day_today, created = TradingDays.objects.get_or_create(
                 userId=user,
                 challengeId=latest_challenge,
                 mt5Account=str(final_mt5),
                 date__date=today,
-                profitNLoss__gt=0
-            ).exists()
+                defaults={
+                    "accountType": user.accountType or "",
+                    "accountSize": str(user.accountSize or "0"),
+                    "deposit": str(user.deposit or "0"),
+                    "profitNLoss": str(profitNLoss),
+                    "maxProfit": str(percent),
+                    "dailyLoss": str(txn.dailyLoss or "0"),
+                    "overAllLoss": str(txn.overAllLoss or "0"),
+                    "requiredTradingDays": str(required_Trading_Days),
+                    "profitableTradingDays": "0",
+                    "date": timezone.now(),
+                    "createdAt": timezone.now(),
+                    "updatedAt": timezone.now(),
+                },
+            )
 
-            # --- Calculate new profitableTradingDays ---
-            previous_profitable_days = int(last_record.profitableTradingDays or 0) if last_record else 0
-            if profitNLoss > 0 and not profitable_today_exists:
-                profitable_Trading_Days = previous_profitable_days + 1
-            else:
-                profitable_Trading_Days = previous_profitable_days
-
-            # --- Check if today’s record already exists ---
-            trading_day_today = TradingDays.objects.filter(
-                userId=user,
-                challengeId=latest_challenge,
-                mt5Account=str(final_mt5),
-                date__date=today
-            ).first()
-
-            if trading_day_today:
-                # --- Update today's record (prevent duplicate increments) ---
+            # --- Update if already exists ---
+            if not created:
                 if Decimal(str(profitNLoss)) > Decimal(trading_day_today.profitNLoss or "0"):
                     trading_day_today.profitNLoss = str(profitNLoss)
                 if Decimal(str(percent)) > Decimal(trading_day_today.maxProfit or "0"):
@@ -302,31 +293,24 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
                     trading_day_today.dailyLoss = txn.dailyLoss
                 if Decimal(str(txn.overAllLoss or "0")) > Decimal(trading_day_today.overAllLoss or "0"):
                     trading_day_today.overAllLoss = txn.overAllLoss
-
                 trading_day_today.requiredTradingDays = str(required_Trading_Days)
-                trading_day_today.profitableTradingDays = str(profitable_Trading_Days)
                 trading_day_today.updatedAt = timezone.now()
                 trading_day_today.save()
 
+            # --- Determine profitable days count AFTER updating ---
+            last_record = TradingDays.objects.filter(
+                userId=user,
+                challengeId=latest_challenge,
+                mt5Account=str(final_mt5)
+            ).exclude(id=trading_day_today.id).order_by("-date").first()
+
+            previous_profitable_days = int(last_record.profitableTradingDays or 0) if last_record else 0
+            if Decimal(str(trading_day_today.profitNLoss)) > 0:
+                trading_day_today.profitableTradingDays = str(previous_profitable_days + 1)
             else:
-                # --- Create a new trading day record ---
-                TradingDays.objects.create(
-                    userId=user,
-                    challengeId=latest_challenge,
-                    mt5Account=str(final_mt5),
-                    accountType=user.accountType or "",
-                    accountSize=str(user.accountSize or "0"),
-                    deposit=str(user.deposit or "0"),
-                    profitNLoss=str(profitNLoss),
-                    maxProfit=str(percent),
-                    dailyLoss=str(txn.dailyLoss or "0"),
-                    overAllLoss=str(txn.overAllLoss or "0"),
-                    requiredTradingDays=str(required_Trading_Days),
-                    profitableTradingDays=str(profitable_Trading_Days),
-                    date=timezone.now(),
-                    createdAt=timezone.now(),
-                    updatedAt=timezone.now(),
-                )
+                trading_day_today.profitableTradingDays = str(previous_profitable_days)
+
+            trading_day_today.save()
 
     except Exception as e:
         print(f"[TradingDays Save Error] {e}")
@@ -354,11 +338,10 @@ def phase_helper(user, managerIndex, API_KEY):
     if mt5_disabled:
         phaseMessage += f" | {disable_reason}"
 
-    # --- Fetch the latest TradingDays record for this user/challenge/mt5 ---
+    # --- Fetch the latest TradingDays data for accurate response ---
     from ..models import TradingDays, Challenge
     latest_challenge = Challenge.objects.filter(userId=user).order_by("-createdAt").first()
     today = timezone.localdate()
-
     requiredTradingDays = "0"
     profitableTradingDays = "0"
     todayProfitable = False
@@ -368,22 +351,12 @@ def phase_helper(user, managerIndex, API_KEY):
             userId=user,
             challengeId=latest_challenge,
             mt5Account=str(data.get("mt5Account", "")),
-        ).order_by("-createdAt").first()
+        ).order_by("-date").first()
 
         if latest_days:
             requiredTradingDays = latest_days.requiredTradingDays or "0"
             profitableTradingDays = latest_days.profitableTradingDays or "0"
-
-        # --- Check if today's record exists and was profitable ---
-        today_record = TradingDays.objects.filter(
-            userId=user,
-            challengeId=latest_challenge,
-            mt5Account=str(data.get("mt5Account", "")),
-            date__date=today
-        ).order_by("-createdAt").first()
-
-        if today_record and Decimal(today_record.profitNLoss or "0") > 0:
-            todayProfitable = True
+            todayProfitable = Decimal(str(latest_days.profitNLoss or "0")) > 0
 
     # --- Final API Response ---
     response = {
@@ -402,7 +375,7 @@ def phase_helper(user, managerIndex, API_KEY):
         "overAllLoss": txn.overAllLoss,
         "dailyLoss": txn.dailyLoss,
         "accountType": user.accountType,
-        # --- Newly ensured response fields ---
+        # --- Day tracking values ---
         "requiredTradingDays": str(requiredTradingDays),
         "profitableTradingDays": str(profitableTradingDays),
         "todayProfitable": todayProfitable,

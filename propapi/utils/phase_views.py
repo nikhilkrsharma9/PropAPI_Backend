@@ -234,6 +234,7 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
                     ch.masterPassword = None
                     ch.investorPassword = None
                     ch.accountType = None
+                    ch.status="Disabled"
                     ch.phase = 0
                     ch.save()
             except Exception:

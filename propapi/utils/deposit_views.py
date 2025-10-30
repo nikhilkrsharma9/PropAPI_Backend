@@ -50,9 +50,15 @@ class AddDeposit(APIView):
         challenge = None
         if ChallengeId:
             try:
-                challenge = Challenge.objects.get(id=ChallengeId, userId=user)  # <-- ensure it belongs to user
+                challenge = Challenge.objects.get(id=ChallengeId, userId=user)  # ensure belongs to user
             except Challenge.DoesNotExist:
                 return Response({"error": "Challenge not found for this user"}, status=404)
+
+            # --- Check if Challenge is disabled ---
+            if challenge.status == "Disabled":
+                return Response({
+                    "error": "This challenge has been disabled. Please create a new challenge before making a deposit."
+                }, status=400)
 
         # --- Generate unique MT5 account if not provided ---
         if not MT5Account:
@@ -168,6 +174,7 @@ class AddDeposit(APIView):
                 challenge.deposit = float(DepositAmount)
                 challenge.accountSize=depositbalance_response.get("Amount")
                 challenge.accountType = AccountType
+                challenge.status="Enabled"
                 challenge.updatedAt = timezone.now()
                 challenge.save()
         # --- Final Response ---
