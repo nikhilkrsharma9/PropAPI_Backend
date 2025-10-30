@@ -1,0 +1,433 @@
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework.test import APIRequestFactory
+from django.utils import timezone
+from django.conf import settings
+from django.db import transaction
+from decimal import Decimal, getcontext
+from ..models import User, Deposit, Challenge, Transactions, AccountTypeLimits, TradingDays
+from ..utils.deposit_views import AddDeposit
+import requests
+getcontext().prec = 10
+BASE_URL = settings.BASE_URL
+
+#  1️⃣ HELPER: FETCH MT5 ACCOUNT & CALCULATE BASIC VALUES
+def fetch_mt5_and_calculate(user, managerIndex, API_KEY):
+    if not user.mt5Account:
+        return {"error": "User does not have any MT5 account yet"}, None, 404
+    mt5Account = user.mt5Account
+    url = f"{BASE_URL}/api/mt5/GetUserInfoByAccounts"
+    payload = {"Manager_Index": int(managerIndex), "MT5Accounts": [int(mt5Account)]}
+    headers = {"Content-Type": "application/json", "x-api-key": API_KEY}
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=15)
+        resp.raise_for_status()
+        external_data = resp.json()
+    except requests.exceptions.RequestException as e:
+        return {"error": f"External API failed: {str(e)}"}, None, 500
+    if not isinstance(external_data, list) or not external_data:
+        return {"error": "Invalid or empty response from MT5 server"}, None, 400
+    acc_info = external_data[0]
+    account_size = Decimal(str(user.accountSize or 0))
+    equity = Decimal(str(acc_info.get("Equity", 0)))
+    unrealized = Decimal(str(acc_info.get("UnRealizedPL", 0)))
+    profitNLoss = equity - account_size
+    percent = (profitNLoss / account_size * 100).quantize(Decimal("0.01")) if account_size > 0 else Decimal("0.00")
+    accountType = (user.accountType or "Basic").strip().capitalize()
+    currentPhase = getattr(user, "phase", 1) or 1
+    limits_obj = AccountTypeLimits.objects.filter(accountType__iexact=accountType, phase=currentPhase).first()
+    def _safe_limit(val):
+        return Decimal("Infinity") if val is None else Decimal(str(val))
+    if limits_obj:
+        maxProfit = _safe_limit(limits_obj.maxProfit)
+        overAllLossLimit = _safe_limit(limits_obj.overAllLossLimit)
+        dailyLossLimit = _safe_limit(limits_obj.dailyLossLimit)
+    else:
+        maxProfit, overAllLossLimit, dailyLossLimit = Decimal("Infinity"), Decimal("5"), Decimal("8")
+    return {
+        "mt5Account": mt5Account,
+        "accountType": accountType,
+        "account_size": account_size,
+        "profitNLoss": profitNLoss,
+        "percent": percent,
+        "unrealized": unrealized,
+        "maxProfit": maxProfit,
+        "overAllLossLimit": overAllLossLimit,
+        "dailyLossLimit": dailyLossLimit,
+        "currentPhase": currentPhase,
+    }, None, 200
+    
+#  2️⃣ HELPER: PHASE LOGIC, DEMO/LIVE, DEPOSIT CREATION
+#     -> NOTE: returns new_mt5_account if AddDeposit created one
+@transaction.atomic
+def update_phase_logic(user, data, managerIndex, API_KEY):
+    mt5Account = data["mt5Account"]
+    accountType = data["accountType"]
+    currentPhase = data["currentPhase"]
+    maxProfit = data["maxProfit"]
+    percent = data["percent"]
+    newPhase, phaseMessage = currentPhase, "No phase upgrade"
+    # --- Phase Upgrade Logic ---
+    if maxProfit != Decimal("Infinity") and percent >= maxProfit:
+        if currentPhase == 1:
+            newPhase, phaseMessage = 2, f"Phase upgraded to 2 for reaching {maxProfit}% target."
+        elif currentPhase == 2:
+            newPhase, phaseMessage = 3, f"Phase upgraded to 3 for reaching {maxProfit}% target."
+    # --- Demo or Live from phase ---
+    if (
+        (accountType == "Gold" and newPhase >= 1)
+        or (accountType == "Basic" and newPhase >= 2)
+        or (accountType == "Silver" and newPhase >= 3)
+    ):
+        demoOrLive = "live"
+    else:
+        demoOrLive = "demo"
+    new_mt5_account, new_deposit_id = None, None
+    # --- Phase Upgrade Action ---
+    if newPhase > currentPhase:
+        user.phase = newPhase
+        user.demoOrLive = demoOrLive
+        user.updatedAt = timezone.now()
+        user.save()
+        latest_deposit = Deposit.objects.filter(userId=user).order_by("-createdAt").first()
+        if latest_deposit:
+            deposit_data = {
+                "managerIndex": managerIndex,
+                "userId": user.id,
+                "challengeId": latest_deposit.challengeId.id if latest_deposit.challengeId else None,
+                "deposit": latest_deposit.deposit,
+                "balance": latest_deposit.accountSize,
+                "status": "pending",
+                "leverage": latest_deposit.leverage,
+                "groupName": latest_deposit.groupName,
+                "accountType": latest_deposit.accountType,
+                "couponCode": latest_deposit.couponCode or "",
+                "transactionId": "",
+                "method": latest_deposit.method or "",
+                "depositSS": latest_deposit.depositSS or "",
+            }
+            factory = APIRequestFactory()
+            new_request = factory.post("/prop/AddDeposit/", deposit_data, format="json")
+            new_request.headers = {"x-api-key": API_KEY}
+            add_deposit_view = AddDeposit.as_view()
+            add_deposit_response = add_deposit_view(new_request)
+            if getattr(add_deposit_response, "status_code", None) == 201:
+                response_json = getattr(add_deposit_response, "data", {}) or {}
+                new_mt5_account = (
+                    response_json.get("data", {}).get("mt5Account")
+                    or response_json.get("mt5Account")
+                    or response_json.get("data")
+                )
+                if isinstance(new_mt5_account, dict):
+                    new_mt5_account = new_mt5_account.get("mt5Account")
+                new_deposit_id = (
+                    response_json.get("data", {}).get("depositId")
+                    or response_json.get("depositId")
+                )
+                phaseMessage += " | New MT5 account created."
+                # IMPORTANT: attach the new MT5 to the user immediately so subsequent logic uses it
+                try:
+                    user.mt5Account = new_mt5_account
+                    user.save(update_fields=["mt5Account", "updatedAt"])
+                except Exception:
+                    # if saving user fails, we still return new_mt5_account so TradingDays can use it
+                    pass
+            else:
+                phaseMessage += " | AddDeposit failed."
+    # --- Challenge Updates ---
+    for ch in Challenge.objects.filter(userId=user, mt5Account=mt5Account):
+        ch.demoOrLive = demoOrLive
+        if newPhase > int(ch.phase or 0):
+            ch.phase = newPhase
+        ch.updatedAt = timezone.now()
+        ch.save()
+    return newPhase, demoOrLive, new_mt5_account, new_deposit_id, phaseMessage
+
+@transaction.atomic
+def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLive, new_mt5_account=None):
+    # original mt5 from data (before AddDeposit)
+    original_mt5 = data["mt5Account"]
+    profitNLoss = data["profitNLoss"]
+    percent = data["percent"]
+    unrealized = data["unrealized"]
+    account_size = data["account_size"]
+    overAllLossLimit = data["overAllLossLimit"]
+    dailyLossLimit = data["dailyLossLimit"]
+
+    # --- Decide which MT5 account to use for Transactions and TradingDays ---
+    final_mt5 = new_mt5_account or original_mt5
+
+    # --- Transactions record tied to the final mt5 account ---
+    txn, _ = Transactions.objects.get_or_create(
+        userId=user, mt5Account=final_mt5,
+        defaults={
+            "phase": newPhase,
+            "demoOrLive": demoOrLive,
+            "overAllLoss": "0.0",
+            "dailyLoss": "0.0",
+            "dailyLossDate": timezone.localdate(),
+        }
+    )
+    txn.phase = newPhase
+    txn.demoOrLive = demoOrLive
+    txn.accountType = user.accountType
+    txn.deposit = user.deposit
+    txn.accountSize = user.accountSize
+
+    today = timezone.localdate()
+    if txn.dailyLossDate != today:
+        txn.dailyLoss = "0.0"
+        txn.dailyLossDate = today
+        txn.save(update_fields=["dailyLoss", "dailyLossDate"])
+
+    mt5_disabled, disable_reason = False, ""
+
+    # --- Loss Logic ---
+    if profitNLoss < 0:
+        overAllLossPercent = (abs(profitNLoss / account_size) * 100).quantize(Decimal("0.01")) if account_size > 0 else Decimal("0.00")
+        dailyLossPercent = (abs(unrealized / account_size) * 100).quantize(Decimal("0.01")) if account_size > 0 else Decimal("0.00")
+        if dailyLossPercent > Decimal(txn.dailyLoss or "0"):
+            txn.dailyLoss = str(dailyLossPercent)
+        if overAllLossPercent > Decimal(txn.overAllLoss or "0"):
+            txn.overAllLoss = str(overAllLossPercent)
+
+        over_limit_hit = overAllLossPercent >= overAllLossLimit if overAllLossLimit != Decimal("Infinity") else False
+        daily_limit_hit = dailyLossPercent >= dailyLossLimit if dailyLossLimit != Decimal("Infinity") else False
+
+        if over_limit_hit or daily_limit_hit:
+            disable_url = f"{BASE_URL}/api/mt5/EnableProfileAccount"
+            params = {"Manager_Index": managerIndex, "MT5Account": final_mt5, "Status": 0}
+            headers = {"x-api-key": API_KEY}
+            try:
+                requests.get(disable_url, headers=headers, params=params, timeout=10)
+                mt5_disabled = True
+                disable_reason = "MT5 disabled due to "
+                if over_limit_hit:
+                    disable_reason += f"overall loss {overAllLossPercent}% "
+                if daily_limit_hit:
+                    disable_reason += f"daily loss {dailyLossPercent}%"
+
+                # Reset user and related challenges
+                user.mt5Account = None
+                user.accountType = None
+                user.phase = 0
+                user.save()
+                for ch in Challenge.objects.filter(userId=user, mt5Account=final_mt5):
+                    ch.mt5Account = None
+                    ch.accountType = None
+                    ch.phase = 0
+                    ch.save()
+            except Exception:
+                mt5_disabled = True
+                disable_reason = "MT5 disable failed but loss exceeded"
+    txn.updatedAt = timezone.now()
+    txn.save()
+    # --- TradingDays Save / Update (RESET when new MT5 created) ---
+    try:
+        latest_challenge = Challenge.objects.filter(userId=user).order_by("-createdAt").first()
+        today = timezone.localdate()
+
+        # --- When a new MT5 account is created, start fresh ---
+        if new_mt5_account:
+            required_Trading_Days = 1
+            profitable_Trading_Days = 1 if profitNLoss > 0 else 0
+
+            # Create first trading day entry
+            TradingDays.objects.create(
+                userId=user,
+                challengeId=latest_challenge,
+                mt5Account=str(final_mt5),
+                accountType=user.accountType or "",
+                accountSize=str(user.accountSize or "0"),
+                deposit=str(user.deposit or "0"),
+                profitNLoss=str(profitNLoss),
+                maxProfit=str(percent),
+                dailyLoss=str(txn.dailyLoss or "0"),
+                overAllLoss=str(txn.overAllLoss or "0"),
+                requiredTradingDays=str(required_Trading_Days),
+                profitableTradingDays=str(profitable_Trading_Days),
+                date=timezone.now(),
+                createdAt=timezone.now(),
+                updatedAt=timezone.now(),
+            )
+
+        else:
+            # --- Count distinct past trading days ---
+            total_existing_days = TradingDays.objects.filter(
+                userId=user,
+                challengeId=latest_challenge,
+                mt5Account=str(final_mt5),
+                date__lt=today
+            ).values("date").distinct().count()
+            required_Trading_Days = total_existing_days + 1
+
+            # --- Fetch last trading record ---
+            last_record = TradingDays.objects.filter(
+                userId=user,
+                challengeId=latest_challenge,
+                mt5Account=str(final_mt5)
+            ).order_by("-date").first()
+
+            # --- Has a profitable record already been counted today? ---
+            profitable_today_exists = TradingDays.objects.filter(
+                userId=user,
+                challengeId=latest_challenge,
+                mt5Account=str(final_mt5),
+                date__date=today,
+                profitNLoss__gt=0
+            ).exists()
+
+            # --- Calculate new profitableTradingDays ---
+            previous_profitable_days = int(last_record.profitableTradingDays or 0) if last_record else 0
+            if profitNLoss > 0 and not profitable_today_exists:
+                profitable_Trading_Days = previous_profitable_days + 1
+            else:
+                profitable_Trading_Days = previous_profitable_days
+
+            # --- Check if today’s record already exists ---
+            trading_day_today = TradingDays.objects.filter(
+                userId=user,
+                challengeId=latest_challenge,
+                mt5Account=str(final_mt5),
+                date__date=today
+            ).first()
+
+            if trading_day_today:
+                # --- Update today's record (prevent duplicate increments) ---
+                if Decimal(str(profitNLoss)) > Decimal(trading_day_today.profitNLoss or "0"):
+                    trading_day_today.profitNLoss = str(profitNLoss)
+                if Decimal(str(percent)) > Decimal(trading_day_today.maxProfit or "0"):
+                    trading_day_today.maxProfit = str(percent)
+                if Decimal(str(txn.dailyLoss or "0")) > Decimal(trading_day_today.dailyLoss or "0"):
+                    trading_day_today.dailyLoss = txn.dailyLoss
+                if Decimal(str(txn.overAllLoss or "0")) > Decimal(trading_day_today.overAllLoss or "0"):
+                    trading_day_today.overAllLoss = txn.overAllLoss
+
+                trading_day_today.requiredTradingDays = str(required_Trading_Days)
+                trading_day_today.profitableTradingDays = str(profitable_Trading_Days)
+                trading_day_today.updatedAt = timezone.now()
+                trading_day_today.save()
+
+            else:
+                # --- Create a new trading day record ---
+                TradingDays.objects.create(
+                    userId=user,
+                    challengeId=latest_challenge,
+                    mt5Account=str(final_mt5),
+                    accountType=user.accountType or "",
+                    accountSize=str(user.accountSize or "0"),
+                    deposit=str(user.deposit or "0"),
+                    profitNLoss=str(profitNLoss),
+                    maxProfit=str(percent),
+                    dailyLoss=str(txn.dailyLoss or "0"),
+                    overAllLoss=str(txn.overAllLoss or "0"),
+                    requiredTradingDays=str(required_Trading_Days),
+                    profitableTradingDays=str(profitable_Trading_Days),
+                    date=timezone.now(),
+                    createdAt=timezone.now(),
+                    updatedAt=timezone.now(),
+                )
+
+    except Exception as e:
+        print(f"[TradingDays Save Error] {e}")
+
+    return txn, mt5_disabled, disable_reason
+
+
+#  4️⃣ MASTER HELPER WRAPPER
+@transaction.atomic
+def phase_helper(user, managerIndex, API_KEY):
+    data, _, status = fetch_mt5_and_calculate(user, managerIndex, API_KEY)
+    if "error" in data:
+        return data, status
+
+    # --- Determine next phase ---
+    newPhase, demoOrLive, new_mt5, new_dep, phaseMessage = update_phase_logic(
+        user, data, managerIndex, API_KEY
+    )
+
+    # --- Update transactions & trading days ---
+    txn, mt5_disabled, disable_reason = update_trading_and_txn(
+        user, data, managerIndex, API_KEY, newPhase, demoOrLive, new_mt5_account=new_mt5
+    )
+
+    if mt5_disabled:
+        phaseMessage += f" | {disable_reason}"
+
+    # --- Fetch the latest TradingDays record for this user/challenge/mt5 ---
+    from ..models import TradingDays, Challenge
+    latest_challenge = Challenge.objects.filter(userId=user).order_by("-createdAt").first()
+    today = timezone.localdate()
+
+    requiredTradingDays = "0"
+    profitableTradingDays = "0"
+    todayProfitable = False
+
+    if latest_challenge:
+        latest_days = TradingDays.objects.filter(
+            userId=user,
+            challengeId=latest_challenge,
+            mt5Account=str(data.get("mt5Account", "")),
+        ).order_by("-createdAt").first()
+
+        if latest_days:
+            requiredTradingDays = latest_days.requiredTradingDays or "0"
+            profitableTradingDays = latest_days.profitableTradingDays or "0"
+
+        # --- Check if today's record exists and was profitable ---
+        today_record = TradingDays.objects.filter(
+            userId=user,
+            challengeId=latest_challenge,
+            mt5Account=str(data.get("mt5Account", "")),
+            date__date=today
+        ).order_by("-createdAt").first()
+
+        if today_record and Decimal(today_record.profitNLoss or "0") > 0:
+            todayProfitable = True
+
+    # --- Final API Response ---
+    response = {
+        "message": (
+            phaseMessage
+            if newPhase > data["currentPhase"]
+            else "Phase, type, losses, and days updated successfully"
+        ),
+        "userId": user.id,
+        "mt5Account": data["mt5Account"],
+        "profitNLoss %": f"{data['percent']} %",
+        "phase": newPhase,
+        "profitNLoss": str(data["profitNLoss"]),
+        "unrealizedLoss": str(data["unrealized"]),
+        "demoOrLive": demoOrLive,
+        "overAllLoss": txn.overAllLoss,
+        "dailyLoss": txn.dailyLoss,
+        "accountType": user.accountType,
+        # --- Newly ensured response fields ---
+        "requiredTradingDays": str(requiredTradingDays),
+        "profitableTradingDays": str(profitableTradingDays),
+        "todayProfitable": todayProfitable,
+    }
+
+    if new_mt5:
+        response["newMT5Account"] = new_mt5
+    if new_dep:
+        response["newDepositId"] = new_dep
+
+    return response, 200
+
+
+#  5️⃣ MAIN API ENDPOINT
+class ProfitablePhaseUpdateDaily(APIView):
+    def post(self, request):
+        userId = request.data.get("userId")
+        managerIndex = request.data.get("managerIndex")
+        API_KEY = request.headers.get("x-api-key")
+        if not userId or managerIndex is None or API_KEY is None:
+            return Response({"error": "userId, managerIndex, and x-api-key required"}, status=400)
+        try:
+            user = User.objects.get(id=userId)
+        except User.DoesNotExist:
+            return Response({"error": "User not found"}, status=404)
+        with transaction.atomic():
+            resp, status = phase_helper(user, managerIndex, API_KEY)
+        return Response(resp, status=status)
