@@ -143,6 +143,7 @@ def update_phase_logic(user, data, managerIndex, API_KEY):
         ch.save()
     return newPhase, demoOrLive, new_mt5_account, new_deposit_id, phaseMessage
 
+#  3️⃣ HELPER: Transaction , TradingDays model update and Account Disable if dailyLoss and overAllLoss hit
 @transaction.atomic
 def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLive, new_mt5_account=None):
     # original mt5 from data (before AddDeposit)
