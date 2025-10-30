@@ -317,7 +317,6 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
 
     return txn, mt5_disabled, disable_reason
 
-
 #  4️⃣ MASTER HELPER WRAPPER
 @transaction.atomic
 def phase_helper(user, managerIndex, API_KEY):
@@ -387,7 +386,6 @@ def phase_helper(user, managerIndex, API_KEY):
         response["newDepositId"] = new_dep
 
     return response, 200
-
 
 #  5️⃣ MAIN API ENDPOINT
 class ProfitablePhaseUpdateDaily(APIView):
