@@ -222,6 +222,7 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
             except Exception:
                 mt5_disabled = True
                 disable_reason = "MT5 disable failed but loss exceeded"
+    txn.status="Disabled"
     txn.updatedAt = timezone.now()
     txn.save()
     # --- TradingDays Save / Update (RESET when new MT5 created) ---

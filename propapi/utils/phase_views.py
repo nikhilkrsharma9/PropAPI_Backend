@@ -240,7 +240,7 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
             except Exception:
                 mt5_disabled = True
                 disable_reason = "MT5 disable attempt failed but loss exceeded"
-
+    txn.status="Disabled"
     txn.updatedAt = timezone.now()
     txn.save()
 
@@ -268,7 +268,6 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
         response_payload["newDepositId"] = new_deposit_id
 
     return response_payload, 200
-
 
 class PhaseUpdate(APIView):
     """API endpoint to call the single phase_helper"""
