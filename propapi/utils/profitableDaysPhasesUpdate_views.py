@@ -169,12 +169,17 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
             "dailyLossDate": timezone.localdate(),
         }
     )
+    previous_phase = txn.phase or 0
     txn.phase = newPhase
     txn.demoOrLive = demoOrLive
     txn.accountType = user.accountType
     txn.deposit = user.deposit
     txn.accountSize = user.accountSize
-
+    # Track current account journey (instead of just "Enabled")
+    if newPhase > int(previous_phase):
+        txn.status = f"Upgraded {previous_phase}→{newPhase}"
+    else:
+        txn.status = f"Phase {newPhase}"
     today = timezone.localdate()
     if txn.dailyLossDate != today:
         txn.dailyLoss = "0.0"
@@ -219,10 +224,12 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
                     ch.status="Disabled"
                     ch.phase = 0
                     ch.save()
+                    # updating txn.status
+                    txn.status="Disabled"
+                    txn.save
             except Exception:
                 mt5_disabled = True
                 disable_reason = "MT5 disable failed but loss exceeded"
-    txn.status="Disabled"
     txn.updatedAt = timezone.now()
     txn.save()
     # --- TradingDays Save / Update (RESET when new MT5 created) ---
@@ -319,52 +326,147 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
 
     return txn, mt5_disabled, disable_reason
 
-#  4️⃣ MASTER HELPER WRAPPER
+#  4️⃣ Helper to disable account when profitable trading days not met
+def disable_account_due_to_profitable_days(user, challenge, managerIndex, API_KEY, data, reason=None):
+    """
+    Disables MT5 account and nullifies user & challenge if requiredTradingDays completed
+    but profitableTradingDays not reached.
+    """
+    BASE_URL = getattr(settings, "BASE_URL", "")
+    final_mt5 = str(data.get("mt5Account", ""))
+    disable_url = f"{BASE_URL}/api/mt5/EnableProfileAccount"
+    params = {"Manager_Index": managerIndex, "MT5Account": final_mt5, "Status": 0}
+    headers = {"x-api-key": API_KEY}
+    mt5_disabled = False
+    disable_reason = reason or "Profitable trading days not met after completing required trading days."
+    try:
+        requests.get(disable_url, headers=headers, params=params, timeout=10)
+        mt5_disabled = True
+        disable_reason = "MT5 disabled because profitable trading days not met"
+    except Exception:
+        disable_reason = "MT5 disable API failed but profitable trading days not met"
+    # --- Nullify user & challenge ---
+    user.mt5Account = None
+    user.accountType = None
+    user.phase = 0
+    user.save(update_fields=["mt5Account", "accountType", "phase"])
+    if challenge:
+        challenge.mt5Account = None
+        challenge.accountType = None
+        challenge.phase = 0
+        challenge.status = "Disabled"
+        challenge.save(update_fields=["mt5Account", "accountType", "phase", "status"])
+    return mt5_disabled, disable_reason
+
+#  5️⃣ MASTER HELPER WRAPPER (UPDATED)
 @transaction.atomic
 def phase_helper(user, managerIndex, API_KEY):
+    from ..models import TradingDays, Challenge
+    # --- Fetch MT5 data ---
     data, _, status = fetch_mt5_and_calculate(user, managerIndex, API_KEY)
     if "error" in data:
         return data, status
-
-    # --- Determine next phase ---
-    newPhase, demoOrLive, new_mt5, new_dep, phaseMessage = update_phase_logic(
-        user, data, managerIndex, API_KEY
-    )
-
+    # --- Fetch latest challenge ---
+    latest_challenge = Challenge.objects.filter(userId=user).order_by("-createdAt").first()
+    # --- Get current phase & account info ---
+    current_phase = int(data.get("currentPhase", 0))
+    account_type = user.accountType
+    # ✅ Get required values directly from User model
+    requiredTradingDays = int(user.passedTradingDays or 0)
+    profitableDaysRequired = int(user.profitableTradingDaysRequired or 0)
+    # ✅ Latest TradingDays for progress tracking
+    latest_day = None
+    profitableTradingDays = 0
+    completedTradingDays = 0
+    if latest_challenge:
+        latest_day = (
+            TradingDays.objects.filter(
+                userId=user,
+                challengeId=latest_challenge,
+                mt5Account=str(data.get("mt5Account", "")),
+            ).order_by("-date").first()
+        )
+        if latest_day:
+            profitableTradingDays = int(latest_day.profitableTradingDays or 0)
+            completedTradingDays = int(latest_day.requiredTradingDays or 0)
+    # ✅ Calculate remaining & needed profitable days
+    remaining_days = max(requiredTradingDays - completedTradingDays, 0)
+    needed_profitable = max(profitableDaysRequired - profitableTradingDays, 0)
+    # ✅ PROFITABLE DAY CONDITION CHECK (for phase upgrade)
+    eligible_for_phase_upgrade = True
+    phaseMessage = ""
+    if profitableDaysRequired > 0 and profitableTradingDays < profitableDaysRequired:
+        eligible_for_phase_upgrade = False
+        phaseMessage = (
+            f"Phase upgrade halted: only {profitableTradingDays} profitable days "
+            f"(need {profitableDaysRequired} for phase {current_phase})."
+        )
+    # 🚨 Disablement: when it’s impossible to reach required profitable days
+    if (
+        profitableDaysRequired > 0
+        and requiredTradingDays > 0
+        and remaining_days < needed_profitable
+    ):
+        mt5_disabled, disable_reason = disable_account_due_to_profitable_days(
+            user,
+            latest_challenge,
+            managerIndex,
+            API_KEY,
+            data,
+            reason=(
+                f"Impossible to reach required profitable days: "
+                f"{profitableTradingDays}/{profitableDaysRequired} achieved, "
+                f"{remaining_days} days left."
+            ),
+        )
+        phaseMessage = disable_reason
+        response = {
+            "message": phaseMessage,
+            "userId": user.id,
+            "mt5Account": None,
+            "phase": current_phase,
+            "status": "disabled_due_to_unreachable_profitable_days",
+        }
+        return response, 200
+    # ✅ PHASE UPGRADE LOGIC (with profitable day check)
+    if eligible_for_phase_upgrade:
+        newPhase, demoOrLive, new_mt5, new_dep, phaseMessage = update_phase_logic(
+            user, data, managerIndex, API_KEY
+        )
+    else:
+        newPhase = data["currentPhase"]
+        demoOrLive = latest_challenge.demoOrLive if latest_challenge else user.demoOrLive
+        new_mt5, new_dep = None, None
     # --- Update transactions & trading days ---
     txn, mt5_disabled, disable_reason = update_trading_and_txn(
         user, data, managerIndex, API_KEY, newPhase, demoOrLive, new_mt5_account=new_mt5
     )
-
     if mt5_disabled:
         phaseMessage += f" | {disable_reason}"
-
-    # --- Fetch the latest TradingDays data for accurate response ---
-    from ..models import TradingDays, Challenge
-    latest_challenge = Challenge.objects.filter(userId=user).order_by("-createdAt").first()
-    today = timezone.localdate()
-    requiredTradingDays = "0"
-    profitableTradingDays = "0"
+    # --- Fetch updated TradingDays for response ---
     todayProfitable = False
-
     if latest_challenge:
-        latest_days = TradingDays.objects.filter(
-            userId=user,
-            challengeId=latest_challenge,
-            mt5Account=str(data.get("mt5Account", "")),
-        ).order_by("-date").first()
-
+        latest_days = (
+            TradingDays.objects.filter(
+                userId=user,
+                challengeId=latest_challenge,
+                mt5Account=str(data.get("mt5Account", "")),
+            ).order_by("-date").first()
+        )
         if latest_days:
-            requiredTradingDays = latest_days.requiredTradingDays or "0"
-            profitableTradingDays = latest_days.profitableTradingDays or "0"
+            requiredTradingDays = int(user.passedTradingDays or 0)
+            profitableTradingDays = int(latest_days.profitableTradingDays or 0)
             todayProfitable = Decimal(str(latest_days.profitNLoss or "0")) > 0
-
     # --- Final API Response ---
     response = {
         "message": (
             phaseMessage
-            if newPhase > data["currentPhase"]
-            else "Phase, type, losses, and days updated successfully"
+            if "halted" in phaseMessage
+            else (
+                phaseMessage
+                if newPhase > data["currentPhase"]
+                else "Phase, type, losses, and days updated successfully"
+            )
         ),
         "userId": user.id,
         "mt5Account": data["mt5Account"],
@@ -376,12 +478,10 @@ def phase_helper(user, managerIndex, API_KEY):
         "overAllLoss": txn.overAllLoss,
         "dailyLoss": txn.dailyLoss,
         "accountType": user.accountType,
-        # --- Day tracking values ---
         "requiredTradingDays": str(requiredTradingDays),
         "profitableTradingDays": str(profitableTradingDays),
         "todayProfitable": todayProfitable,
     }
-
     if new_mt5:
         response["newMT5Account"] = new_mt5
     if new_dep:

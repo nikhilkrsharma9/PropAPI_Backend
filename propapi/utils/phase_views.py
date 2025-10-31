@@ -180,12 +180,17 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
         }
     )
 
+    previous_phase = txn.phase or 0
     txn.phase = newPhase
     txn.demoOrLive = demoOrLive
-    txn.accountType = accountType_normalized
+    txn.accountType = user.accountType
     txn.deposit = user.deposit
     txn.accountSize = user.accountSize
-
+    # Track current account journey (instead of just "Enabled")
+    if newPhase > int(previous_phase):
+        txn.status = f"Upgraded {previous_phase}→{newPhase}"
+    else:
+        txn.status = f"Phase {newPhase}"
     today = timezone.localdate()
     if txn.dailyLossDate != today:
         txn.dailyLoss = "0.0"
@@ -237,10 +242,12 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
                     ch.status="Disabled"
                     ch.phase = 0
                     ch.save()
+                    # updating txn.status
+                    txn.status="Disabled"
+                    txn.save
             except Exception:
                 mt5_disabled = True
                 disable_reason = "MT5 disable attempt failed but loss exceeded"
-    txn.status="Disabled"
     txn.updatedAt = timezone.now()
     txn.save()
 

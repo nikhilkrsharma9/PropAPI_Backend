@@ -38,6 +38,7 @@ class UserSerializer(serializers.ModelSerializer):
             "lastEquity",
             "firstTrade",
             "passedTradingDays",
+            "profitableTradingDaysRequired",
             "createdAt",
             "updatedAt",
             "version",

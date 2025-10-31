@@ -169,11 +169,17 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
             "dailyLossDate": timezone.localdate(),
         }
     )
+    previous_phase = txn.phase or 0
     txn.phase = newPhase
     txn.demoOrLive = demoOrLive
     txn.accountType = user.accountType
     txn.deposit = user.deposit
     txn.accountSize = user.accountSize
+    # Track current account journey (instead of just "Enabled")
+    if newPhase > int(previous_phase):
+        txn.status = f"Upgraded {previous_phase}→{newPhase}"
+    else:
+        txn.status = f"Phase {newPhase}"
     today = timezone.localdate()
     if txn.dailyLossDate != today:
         txn.dailyLoss = "0.0"
@@ -213,10 +219,12 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
                     ch.status="Disabled"
                     ch.phase = 0
                     ch.save()
+                    # updating txn.status
+                    txn.status="Disabled"
+                    txn.save
             except Exception:
                 mt5_disabled = True
                 disable_reason = "MT5 disable failed but loss exceeded"
-    txn.status="Disabled"
     txn.updatedAt = timezone.now()
     txn.save()
     # --- TradingDays Save / Update (RESET when new MT5 created) ---

@@ -48,6 +48,7 @@ class User(models.Model):
     lastEquity = models.FloatField(default=0, db_index=True)
     firstTrade = models.DateTimeField(blank=True, null=True, db_index=True)
     passedTradingDays = models.IntegerField(default=0, db_index=True)
+    profitableTradingDaysRequired = models.IntegerField(default=0)  # ✅ new field
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
     version = models.IntegerField(default=0, db_index=True)
@@ -137,7 +138,6 @@ class Transactions(models.Model):
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
     demoOrLive = models.CharField(max_length=50, blank=True, null=True, db_index=True)
 
-
 # --- AccountTypeLimits Model ---
 class AccountTypeLimits(models.Model):
     ACCOUNT_CHOICES = [
@@ -154,23 +154,20 @@ class AccountTypeLimits(models.Model):
         ("demo", "Demo"),
         ("live", "Live"),
     ]
-
     accountType = models.CharField(max_length=20, choices=ACCOUNT_CHOICES, db_index=True)
     phase = models.IntegerField(default=None, choices=PHASE_CHOICES, db_index=True)
     demoOrLive = models.CharField(max_length=10, choices=MODE_CHOICES, default="demo", db_index=True)
-
     maxProfit = models.FloatField(null=True, blank=True, db_index=True)
     overAllLossLimit = models.FloatField(null=True, blank=True, db_index=True)
     dailyLossLimit = models.FloatField(null=True, blank=True, db_index=True)
-
+    #profitableTradingDaysRequired = models.IntegerField(default=0)  # ✅ new field
+    #tradingDaysRequired = models.IntegerField(default=0)  # ✅ new field
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
-
     class Meta:
         unique_together = ("accountType", "phase", "demoOrLive")
         indexes = [
             models.Index(fields=["accountType", "phase", "demoOrLive"]),
         ]
-
     def __str__(self):
         return (
             f"{self.accountType} | Phase {self.phase} | {self.demoOrLive.title()} | "
