@@ -106,6 +106,7 @@ def update_phase_logic(user, data, managerIndex, API_KEY):
                 "method": latest_deposit.method or "",
                 "depositSS": latest_deposit.depositSS or "",
             }
+            # calling AddDeposit to make new deposit for same user and challenge and get new mt5Account
             factory = APIRequestFactory()
             new_request = factory.post("/prop/AddDeposit/", deposit_data, format="json")
             new_request.headers = {"x-api-key": API_KEY}
