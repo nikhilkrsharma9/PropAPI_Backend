@@ -160,8 +160,6 @@ class AccountTypeLimits(models.Model):
     maxProfit = models.FloatField(null=True, blank=True, db_index=True)
     overAllLossLimit = models.FloatField(null=True, blank=True, db_index=True)
     dailyLossLimit = models.FloatField(null=True, blank=True, db_index=True)
-    #profitableTradingDaysRequired = models.IntegerField(default=0)  # ✅ new field
-    #tradingDaysRequired = models.IntegerField(default=0)  # ✅ new field
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
     class Meta:
         unique_together = ("accountType", "phase", "demoOrLive")
