@@ -21,7 +21,9 @@ class AddChallenge(APIView):
                 masterPassword=request.data.get('masterPassword', "000"),
                 investorPassword=request.data.get('investorPassword', "000")
             )
-
+            # update user.phase
+            user.phase=0
+            user.save(update_fields=["phase"])
             # Prepare filtered response
             response_data = {
                 "userId": challenge.userId.id,

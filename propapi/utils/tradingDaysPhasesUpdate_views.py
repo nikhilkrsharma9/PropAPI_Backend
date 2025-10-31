@@ -57,32 +57,31 @@ def fetch_mt5_and_calculate(user, managerIndex, API_KEY):
         "currentPhase": currentPhase,
     }, None, 200
     
-#  2️⃣ HELPER: PHASE LOGIC, DEMO/LIVE, DEPOSIT CREATION
+#  2️⃣ HELPER: PHASE LOGIC, DEMO/LIVE, DEPOSIT CREATION (DYNAMIC)
 #     -> NOTE: returns new_mt5_account if AddDeposit created one
 @transaction.atomic
 def update_phase_logic(user, data, managerIndex, API_KEY):
     mt5Account = data["mt5Account"]
     accountType = data["accountType"]
-    currentPhase = data["currentPhase"]
-    maxProfit = data["maxProfit"]
-    percent = data["percent"]
+    currentPhase = int(data["currentPhase"])
+    percent = Decimal(str(data["percent"]))
     newPhase, phaseMessage = currentPhase, "No phase upgrade"
-    # --- Phase Upgrade Logic ---
-    if maxProfit != Decimal("Infinity") and percent >= maxProfit:
-        if currentPhase == 1:
-            newPhase, phaseMessage = 2, f"Phase upgraded to 2 for reaching {maxProfit}% target."
-        elif currentPhase == 2:
-            newPhase, phaseMessage = 3, f"Phase upgraded to 3 for reaching {maxProfit}% target."
-    # --- Demo or Live from phase ---
-    if (
-        (accountType == "Gold" and newPhase >= 1)
-        or (accountType == "Basic" and newPhase >= 2)
-        or (accountType == "Silver" and newPhase >= 3)
-    ):
-        demoOrLive = "live"
-    else:
-        demoOrLive = "demo"
     new_mt5_account, new_deposit_id = None, None
+    # --- Get current and next phase limits dynamically ---
+    current_limit = AccountTypeLimits.objects.filter(
+        accountType__iexact=accountType, phase=currentPhase
+    ).first()
+    next_limit = AccountTypeLimits.objects.filter(
+        accountType__iexact=accountType, phase=currentPhase + 1
+    ).first()
+    # Default fallback values
+    maxProfit = Decimal(str(current_limit.maxProfit or "Infinity")) if current_limit else Decimal("Infinity")
+    demoOrLive = (current_limit.demoOrLive or "demo").lower() if current_limit else "demo"
+    # --- Phase Upgrade Logic (Dynamic) ---
+    if maxProfit != Decimal("Infinity") and percent >= maxProfit and next_limit:
+        newPhase = currentPhase + 1
+        phaseMessage = f"Phase upgraded to {newPhase} for reaching {maxProfit}% target."
+        demoOrLive = (next_limit.demoOrLive or demoOrLive).lower()  # only upgrade after reaching new phase
     # --- Phase Upgrade Action ---
     if newPhase > currentPhase:
         user.phase = newPhase
@@ -106,6 +105,7 @@ def update_phase_logic(user, data, managerIndex, API_KEY):
                 "method": latest_deposit.method or "",
                 "depositSS": latest_deposit.depositSS or "",
             }
+            # --- Trigger AddDeposit to generate next-phase MT5 account ---
             factory = APIRequestFactory()
             new_request = factory.post("/prop/AddDeposit/", deposit_data, format="json")
             new_request.headers = {"x-api-key": API_KEY}
@@ -125,16 +125,15 @@ def update_phase_logic(user, data, managerIndex, API_KEY):
                     or response_json.get("depositId")
                 )
                 phaseMessage += " | New MT5 account created."
-                # IMPORTANT: attach the new MT5 to the user immediately so subsequent logic uses it
                 try:
                     user.mt5Account = new_mt5_account
                     user.save(update_fields=["mt5Account", "updatedAt"])
                 except Exception:
-                    # if saving user fails, we still return new_mt5_account so TradingDays can use it
                     pass
             else:
                 phaseMessage += " | AddDeposit failed."
-    # --- Challenge Updates ---
+
+    # --- Update Challenge ---
     for ch in Challenge.objects.filter(userId=user, mt5Account=mt5Account):
         ch.demoOrLive = demoOrLive
         if newPhase > int(ch.phase or 0):
