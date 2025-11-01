@@ -125,6 +125,7 @@ class Deposit(models.Model):
 # --- Transactions Model ---
 class Transactions(models.Model):
     userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='mt5accounts', db_index=True)
+    challengeId = models.ForeignKey('Challenge', on_delete=models.CASCADE, related_name='transactions', db_index=True, null=True, blank=True)
     mt5Account = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     accountType = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     phase = models.CharField(max_length=50, blank=True, null=True, db_index=True)
@@ -137,6 +138,8 @@ class Transactions(models.Model):
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
     demoOrLive = models.CharField(max_length=50, blank=True, null=True, db_index=True)
+    def __str__(self):
+        return f"{self.userId} - {self.mt5Account}"
 
 # --- AccountTypeLimits Model ---
 class AccountTypeLimits(models.Model):

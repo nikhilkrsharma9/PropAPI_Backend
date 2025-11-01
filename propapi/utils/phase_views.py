@@ -169,23 +169,17 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
         ch.save()
 
     # --- TRANSACTIONS UPDATE ---
-    txn, _ = Transactions.objects.get_or_create(
-        userId=user, mt5Account=mt5Account,
-        defaults={
-            "phase": newPhase,
-            "demoOrLive": demoOrLive,
-            "overAllLoss": "0.0",
-            "dailyLoss": "0.0",
-            "dailyLossDate": timezone.localdate(),
-        }
-    )
-
+    txn, _ = Transactions.objects.get_or_create(userId=user, mt5Account=mt5Account,defaults={"phase": newPhase,"demoOrLive": demoOrLive,"overAllLoss": "0.0","dailyLoss": "0.0","dailyLossDate": timezone.localdate()})
     previous_phase = txn.phase or 0
     txn.phase = newPhase
     txn.demoOrLive = demoOrLive
     txn.accountType = user.accountType
     txn.deposit = user.deposit
     txn.accountSize = user.accountSize
+    # --- Link the challengeId automatically ---
+    challenge = Challenge.objects.filter(userId=user, mt5Account=mt5Account).first()
+    if challenge:
+        txn.challengeId = challenge
     # Track current account journey (instead of just "Enabled")
     if newPhase > int(previous_phase):
         txn.status = f"Upgraded {previous_phase}→{newPhase}"

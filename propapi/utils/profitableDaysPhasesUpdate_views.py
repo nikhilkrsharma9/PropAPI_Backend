@@ -56,33 +56,35 @@ def fetch_mt5_and_calculate(user, managerIndex, API_KEY):
         "dailyLossLimit": dailyLossLimit,
         "currentPhase": currentPhase,
     }, None, 200
-    
-#  2️⃣ HELPER: PHASE LOGIC, DEMO/LIVE, DEPOSIT CREATION
-#     -> NOTE: returns new_mt5_account if AddDeposit created one
+
+#  2️⃣ HELPER: PHASE LOGIC, DEMO/LIVE, DEPOSIT CREATION (DYNAMIC)
 @transaction.atomic
 def update_phase_logic(user, data, managerIndex, API_KEY):
     mt5Account = data["mt5Account"]
     accountType = data["accountType"]
-    currentPhase = data["currentPhase"]
-    maxProfit = data["maxProfit"]
-    percent = data["percent"]
+    currentPhase = int(data["currentPhase"])
+    percent = Decimal(str(data["percent"]))
+    maxProfit = Decimal(str(data["maxProfit"])) if data["maxProfit"] != "Infinity" else Decimal("Infinity")
     newPhase, phaseMessage = currentPhase, "No phase upgrade"
-    # --- Phase Upgrade Logic ---
-    if maxProfit != Decimal("Infinity") and percent >= maxProfit:
-        if currentPhase == 1:
-            newPhase, phaseMessage = 2, f"Phase upgraded to 2 for reaching {maxProfit}% target."
-        elif currentPhase == 2:
-            newPhase, phaseMessage = 3, f"Phase upgraded to 3 for reaching {maxProfit}% target."
-    # --- Demo or Live from phase ---
-    if (
-        (accountType == "Gold" and newPhase >= 1)
-        or (accountType == "Basic" and newPhase >= 2)
-        or (accountType == "Silver" and newPhase >= 3)
-    ):
-        demoOrLive = "live"
-    else:
-        demoOrLive = "demo"
     new_mt5_account, new_deposit_id = None, None
+    # --- Get limits dynamically from DB ---
+    current_limit = AccountTypeLimits.objects.filter(
+        accountType__iexact=accountType, phase=currentPhase
+    ).first()
+    next_limit = AccountTypeLimits.objects.filter(
+        accountType__iexact=accountType, phase=currentPhase + 1
+    ).first()
+    demoOrLive = (current_limit.demoOrLive or "demo").lower() if current_limit else "demo"
+    # # 🔧 Ensure user's demoOrLive is never null (even if no phase upgrade)
+    # if not user.demoOrLive or user.demoOrLive.lower() != demoOrLive:
+    #     user.demoOrLive = demoOrLive
+    #     user.save(update_fields=["demoOrLive"])
+        
+    # --- Phase Upgrade Logic ---
+    if maxProfit != Decimal("Infinity") and percent >= maxProfit and next_limit:
+        newPhase = currentPhase + 1
+        phaseMessage = f"Phase upgraded to {newPhase} for reaching {maxProfit}% target."
+        demoOrLive = (next_limit.demoOrLive or demoOrLive).lower()
     # --- Phase Upgrade Action ---
     if newPhase > currentPhase:
         user.phase = newPhase
@@ -106,7 +108,6 @@ def update_phase_logic(user, data, managerIndex, API_KEY):
                 "method": latest_deposit.method or "",
                 "depositSS": latest_deposit.depositSS or "",
             }
-            # calling AddDeposit to make new deposit for same user and challenge and get new mt5Account
             factory = APIRequestFactory()
             new_request = factory.post("/prop/AddDeposit/", deposit_data, format="json")
             new_request.headers = {"x-api-key": API_KEY}
@@ -126,16 +127,14 @@ def update_phase_logic(user, data, managerIndex, API_KEY):
                     or response_json.get("depositId")
                 )
                 phaseMessage += " | New MT5 account created."
-                # IMPORTANT: attach the new MT5 to the user immediately so subsequent logic uses it
                 try:
                     user.mt5Account = new_mt5_account
                     user.save(update_fields=["mt5Account", "updatedAt"])
                 except Exception:
-                    # if saving user fails, we still return new_mt5_account so TradingDays can use it
                     pass
             else:
                 phaseMessage += " | AddDeposit failed."
-    # --- Challenge Updates ---
+    # --- Update Challenge Records ---
     for ch in Challenge.objects.filter(userId=user, mt5Account=mt5Account):
         ch.demoOrLive = demoOrLive
         if newPhase > int(ch.phase or 0):
@@ -181,6 +180,15 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
         txn.status = f"Upgraded {previous_phase}→{newPhase}"
     else:
         txn.status = f"Phase {newPhase}"
+    # Try to find the related Challenge by final_mt5 or fallback to user's latest
+    try:
+        challenge = Challenge.objects.filter(userId=user, mt5Account=final_mt5).first()
+        if not challenge:
+            challenge = Challenge.objects.filter(userId=user).order_by('-createdAt').first()
+    except Exception:
+        challenge = None
+    if challenge:
+        txn.challengeId = challenge
     today = timezone.localdate()
     if txn.dailyLossDate != today:
         txn.dailyLoss = "0.0"
@@ -435,9 +443,23 @@ def phase_helper(user, managerIndex, API_KEY):
             user, data, managerIndex, API_KEY
         )
     else:
+        # newPhase = data["currentPhase"]
+        # demoOrLive = latest_challenge.demoOrLive if latest_challenge else user.demoOrLive
+        # new_mt5, new_dep = None, None
         newPhase = data["currentPhase"]
-        demoOrLive = latest_challenge.demoOrLive if latest_challenge else user.demoOrLive
+        demoOrLive = (
+            getattr(latest_challenge, "demoOrLive", None)
+            or data.get("demoOrLive")
+            or "demo"
+        )
         new_mt5, new_dep = None, None
+
+        # 🔄 Sync latest challenge’s demoOrLive if missing
+        if latest_challenge and not latest_challenge.demoOrLive:
+            latest_challenge.demoOrLive = demoOrLive
+            latest_challenge.updatedAt = timezone.now()
+            latest_challenge.save(update_fields=["demoOrLive", "updatedAt"])
+        
     # --- Update transactions & trading days ---
     txn, mt5_disabled, disable_reason = update_trading_and_txn(
         user, data, managerIndex, API_KEY, newPhase, demoOrLive, new_mt5_account=new_mt5

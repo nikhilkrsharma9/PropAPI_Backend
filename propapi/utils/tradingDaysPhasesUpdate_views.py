@@ -179,6 +179,16 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
         txn.status = f"Upgraded {previous_phase}→{newPhase}"
     else:
         txn.status = f"Phase {newPhase}"
+    # Try to find the related Challenge by final_mt5 or fallback to user's latest
+    try:
+        challenge = Challenge.objects.filter(userId=user, mt5Account=final_mt5).first()
+        if not challenge:
+            challenge = Challenge.objects.filter(userId=user).order_by('-createdAt').first()
+    except Exception:
+        challenge = None
+
+    if challenge:
+        txn.challengeId = challenge
     today = timezone.localdate()
     if txn.dailyLossDate != today:
         txn.dailyLoss = "0.0"
