@@ -5,8 +5,8 @@ from django.utils import timezone
 from django.conf import settings
 from django.db import transaction
 from decimal import Decimal, getcontext
-from ..models import User, Deposit, Challenge, Transactions, AccountTypeLimits, TradingDays
-from ..utils.deposit_views import AddDeposit
+from ...models import User, Deposit, Challenge, Transactions, AccountTypeLimits, TradingDays
+from ..deposits.deposit_views import AddDeposit
 import requests
 getcontext().prec = 10
 BASE_URL = settings.BASE_URL

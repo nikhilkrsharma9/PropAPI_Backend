@@ -1,7 +1,7 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.utils import timezone
-from ..models import AccountTypeLimits
+from ...models import AccountTypeLimits
 
 
 class UpdateAccountTypeLimits(APIView):

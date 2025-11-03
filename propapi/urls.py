@@ -1,18 +1,19 @@
 from django.contrib import admin
 from django.urls import path, include
 from .views import *
-from .utils.user_views import *
-from .utils.manager_views import *
-from .utils.challenge_views import *
-from .utils.deposit_views import *
-from .utils.phase_views import *
-from .utils.changeTradingDays_views import *
-from .utils.accounttypelimits_views import *
-from .utils.tradingDaysPhasesUpdate_views import *
-from .utils.profitableDaysPhasesUpdate_views import *
-from .utils.getAccounTypeLimits_views import *
-from .utils.transactionsByUsers import *
-# from .utils.getAllChallenges import *
+from .utils.users.user_views import *
+from .utils.managers.manager_views import *
+from .utils.managers.managerById import *
+from .utils.challenges.challenge_views import *
+from .utils.deposits.deposit_views import *
+from .utils.phases.phase_views import *
+from .utils.tradingDays.changeTradingDays_views import *
+from .utils.accountTypeLimits.accountTypeLimits_views import *
+from .utils.phases.tradingDaysPhasesUpdate_views import *
+from .utils.phases.profitableDaysPhasesUpdate_views import *
+from .utils.accountTypeLimits.getAccounTypeLimits_views import *
+from .utils.transactions.transactionsByUsers import *
+from .utils.challenges.getAllChallenges import *
  
 urlpatterns = [
     path("prop/CreateUser/",CreateUserAccount.as_view(),name = "prop/CreateUser"),
@@ -27,7 +28,7 @@ urlpatterns = [
     path("prop/ProfitableDaysUpdate/",ProfitablePhaseUpdateDaily.as_view(),name="prop/ProfitableDaysUpdate"),
     path("prop/GetAccountTypeLimits/",GetAccountTypeLimits.as_view(),name="prop/GetAccountTypeLimits"),
     path("prop/GetTransactionsByUsers/",TransactionsListView.as_view(),name="prop/GetTransactionsByUsers"),
-    path("prop/getAllChallenges/",getAllChallenges.as_view(),name="prop/getAllChallenges"),
-    
+    path("prop/GetAllChallenges/",getAllChallenges.as_view(),name="prop/GetAllChallenges"),
+
 ]
  

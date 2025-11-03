@@ -6,9 +6,9 @@ from rest_framework.test import APIRequestFactory
 from django.conf import settings
 from django.utils import timezone
 from django.db import transaction
-from decimal import Decimal, ROUND_HALF_UP, getcontext
-from ..models import User, Deposit, Challenge, Transactions, AccountTypeLimits
-from ..utils.deposit_views import AddDeposit
+from decimal import Decimal, getcontext
+from ...models import User, Deposit, Challenge, Transactions, AccountTypeLimits
+from ..deposits.deposit_views import AddDeposit
 import requests
 
 # increase precision for safe percentage comparisons
@@ -20,13 +20,8 @@ BASE_URL = settings.BASE_URL
 def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
     """
     ONE SINGLE HELPER FUNCTION (all-in-one operation)
-    - Fetch MT5 data
-    - Fetch limits from DB
-    - Calculate profit/loss using Decimal
-    - Upgrade phase 1→3
-    - Trigger AddDeposit when needed
-    - Update transactions + challenge
-    - Disable MT5 if loss exceeded
+    - Fully dynamic from AccountTypeLimits DB
+    - No keyword or structure changes
     """
 
     if not user:
@@ -70,11 +65,11 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
     currentPhase = getattr(user, "phase", 1) or 1
 
     # --- FETCH LIMITS FROM DB ---
-    demoOrLive = "demo" if currentPhase < 3 else "live"
-
     limits_obj = AccountTypeLimits.objects.filter(
-        accountType__iexact=accountType_normalized,
-        phase=currentPhase,
+        accountType__iexact=accountType_normalized, phase=currentPhase
+    ).first()
+    next_limits_obj = AccountTypeLimits.objects.filter(
+        accountType__iexact=accountType_normalized, phase=currentPhase + 1
     ).first()
 
     def _safe_limit(val):
@@ -84,8 +79,10 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
         maxProfit = _safe_limit(limits_obj.maxProfit)
         overAllLossLimit = _safe_limit(limits_obj.overAllLossLimit)
         dailyLossLimit = _safe_limit(limits_obj.dailyLossLimit)
+        demoOrLive = (limits_obj.demoOrLive or "demo").lower()
     else:
         maxProfit, overAllLossLimit, dailyLossLimit = Decimal("Infinity"), Decimal("5"), Decimal("8")
+        demoOrLive = "demo"
 
     # --- PHASE DETERMINATION ---
     newPhase = currentPhase
@@ -93,23 +90,10 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
     new_mt5_account, new_deposit_id = None, None
 
     # --- Phase upgrade based on profit ---
-    if maxProfit != Decimal("Infinity") and percent >= maxProfit:
-        if currentPhase == 1:
-            newPhase = 2
-            phaseMessage = f"Phase upgraded to 2 for reaching {maxProfit}% profit target."
-        elif currentPhase == 2:
-            newPhase = 3
-            phaseMessage = f"Phase upgraded to 3 for reaching {maxProfit}% profit target."
-
-    # --- Determine LIVE phase per accountType ---
-    if (
-        (accountType_normalized == "Gold" and newPhase >= 1)
-        or (accountType_normalized == "Basic" and newPhase >= 2)
-        or (accountType_normalized == "Silver" and newPhase >= 3)
-    ):
-        demoOrLive = "live"
-    else:
-        demoOrLive = "demo"
+    if maxProfit != Decimal("Infinity") and percent >= maxProfit and next_limits_obj:
+        newPhase = currentPhase + 1
+        phaseMessage = f"Phase upgraded to {newPhase} for reaching {maxProfit}% profit target."
+        demoOrLive = (next_limits_obj.demoOrLive or demoOrLive).lower()
 
     # --- UPDATE USER PHASE + ADDDEPOSIT ---
     if newPhase > currentPhase:
@@ -169,29 +153,40 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
         ch.save()
 
     # --- TRANSACTIONS UPDATE ---
-    txn, _ = Transactions.objects.get_or_create(userId=user, mt5Account=mt5Account,defaults={"phase": newPhase,"demoOrLive": demoOrLive,"overAllLoss": "0.0","dailyLoss": "0.0","dailyLossDate": timezone.localdate()})
+    txn, _ = Transactions.objects.get_or_create(
+        userId=user,
+        mt5Account=mt5Account,
+        defaults={
+            "phase": newPhase,
+            "demoOrLive": demoOrLive,
+            "overAllLoss": "0.0",
+            "dailyLoss": "0.0",
+            "dailyLossDate": timezone.localdate(),
+        },
+    )
     previous_phase = txn.phase or 0
     txn.phase = newPhase
     txn.demoOrLive = demoOrLive
     txn.accountType = user.accountType
     txn.deposit = user.deposit
     txn.accountSize = user.accountSize
-    # --- Link the challengeId automatically ---
+
     challenge = Challenge.objects.filter(userId=user, mt5Account=mt5Account).first()
     if challenge:
         txn.challengeId = challenge
-    # Track current account journey (instead of just "Enabled")
+
     if newPhase > int(previous_phase):
         txn.status = f"Upgraded {previous_phase}→{newPhase}"
     else:
         txn.status = f"Phase {newPhase}"
+
     today = timezone.localdate()
     if txn.dailyLossDate != today:
         txn.dailyLoss = "0.0"
         txn.dailyLossDate = today
         txn.save(update_fields=["dailyLoss", "dailyLossDate"])
 
-    # --- LOSS MONITORING ---
+        # --- LOSS MONITORING ---
     mt5_disabled = False
     disable_reason = ""
 
@@ -204,44 +199,49 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
         if overAllLossPercent > Decimal(txn.overAllLoss or "0"):
             txn.overAllLoss = str(overAllLossPercent)
 
-        over_limit_hit = overAllLossPercent >= overAllLossLimit if overAllLossLimit != Decimal("Infinity") else False
-        daily_limit_hit = dailyLossPercent >= dailyLossLimit if dailyLossLimit != Decimal("Infinity") else False
+        # Dynamically check from DB limits
+        over_limit_hit = overAllLossLimit != Decimal("Infinity") and overAllLossPercent >= overAllLossLimit
+        daily_limit_hit = dailyLossLimit != Decimal("Infinity") and dailyLossPercent >= dailyLossLimit
 
         if over_limit_hit or daily_limit_hit:
             disable_url = f"{BASE_URL}/api/mt5/EnableProfileAccount"
             params = {"Manager_Index": managerIndex, "MT5Account": mt5Account, "Status": 0}
             headers = {"x-api-key": API_KEY}
+
             try:
-                requests.get(disable_url, headers=headers, params=params, timeout=10)
-                mt5_disabled = True
-                disable_reason = "MT5 account disabled due to "
-                if over_limit_hit:
-                    disable_reason += f"overall loss {overAllLossPercent}% "
-                if daily_limit_hit:
-                    disable_reason += f"daily loss {dailyLossPercent}%"
+                resp = requests.get(disable_url, headers=headers, params=params, timeout=10)
+                if resp.status_code == 200:
+                    mt5_disabled = True
+                    disable_reason = "MT5 account disabled due to "
+                    if over_limit_hit:
+                        disable_reason += f"overall loss {overAllLossPercent}% "
+                    if daily_limit_hit:
+                        disable_reason += f"daily loss {dailyLossPercent}%"
 
-                # Nullify user + challenge credentials
-                user.mt5Account = None
-                user.investorPassword = None
-                user.masterPassword = None
-                user.accountType = None
-                user.phase = 0
-                user.save()
+                    # Disable in DB
+                    user.mt5Account = None
+                    user.investorPassword = None
+                    user.masterPassword = None
+                    user.accountType = None
+                    user.phase = 0
+                    user.save()
 
-                for ch in Challenge.objects.filter(userId=user, mt5Account=mt5Account):
-                   # ch.mt5Account = None
-                   # ch.masterPassword = None
-                   # ch.investorPassword = None
-                   # ch.accountType = None
-                    ch.status="Closed"
-                   # ch.phase = 0
-                    ch.save()
-                    # updating txn.status
-                    txn.status="Closed"
-                    txn.save
-            except Exception:
+                    Challenge.objects.filter(userId=user, mt5Account=mt5Account).update(
+                        status="Closed",
+                        updatedAt=timezone.now(),
+                    )
+
+                    txn.status = "Closed"
+                    txn.updatedAt = timezone.now()
+                    txn.save()
+                else:
+                    mt5_disabled = True
+                    disable_reason = f"MT5 disable API responded with {resp.status_code}"
+            except Exception as e:
                 mt5_disabled = True
-                disable_reason = "MT5 disable attempt failed but loss exceeded"
+                disable_reason = f"MT5 disable attempt failed: {str(e)}"
+
+
     txn.updatedAt = timezone.now()
     txn.save()
 
@@ -270,8 +270,10 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
 
     return response_payload, 200
 
+
 class PhaseUpdate(APIView):
     """API endpoint to call the single phase_helper"""
+
     def post(self, request):
         userId = request.data.get("userId")
         managerIndex = request.data.get("managerIndex")

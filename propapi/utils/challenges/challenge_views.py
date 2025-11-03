@@ -1,0 +1,58 @@
+from django.utils import timezone
+import uuid
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from ...models import *
+from ...serializers import ChallengeSerializer
+from django.shortcuts import get_object_or_404
+
+
+class AddChallenge(APIView):
+    def post(self, request):
+        serializer = ChallengeSerializer(data=request.data)
+        if serializer.is_valid():
+            user_id = request.data.get('userId')
+            user = get_object_or_404(User, id=user_id) 
+            
+            # Save the challenge
+            challenge = serializer.save(
+                userId=user,
+                createdAt=timezone.now(),
+                updatedAt=timezone.now(),
+                masterPassword=request.data.get('masterPassword', "000"),
+                investorPassword=request.data.get('investorPassword', "000")
+            )
+            # update user.phase
+            user.phase=0
+            user.save(update_fields=["phase"])
+            # Prepare filtered response
+            response_data = {
+                "userId": challenge.userId.id,
+                "challengeId":challenge.id,
+                "mt5Account": challenge.mt5Account,
+                "demoOrLive": challenge.demoOrLive,
+                "deposit": challenge.deposit,
+                "phase": challenge.phase,
+                "reason": challenge.reason,
+                "status": challenge.status,
+                "accountSize": challenge.accountSize,
+                "leverage": challenge.leverage,
+                "masterPassword": challenge.masterPassword,
+                "investorPassword": challenge.investorPassword,
+                "createdAt": challenge.createdAt.isoformat(),
+                "updatedAt": challenge.updatedAt.isoformat(),
+                "version": challenge.version
+            }
+
+            return Response({
+                "msg": "New challenge added",
+                "status": True,
+                "data": response_data
+            }, status=201)
+
+        return Response({
+            "msg": "Validation failed",
+            "status": False,
+            "errors": serializer.errors
+        }, status=400)
+
