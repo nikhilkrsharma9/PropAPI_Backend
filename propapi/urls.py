@@ -12,7 +12,7 @@ from .utils.tradingDaysPhasesUpdate_views import *
 from .utils.profitableDaysPhasesUpdate_views import *
 from .utils.getAccounTypeLimits_views import *
 from .utils.transactionsByUsers import *
-from .utils.getAllChallenges import *
+# from .utils.getAllChallenges import *
  
 urlpatterns = [
     path("prop/CreateUser/",CreateUserAccount.as_view(),name = "prop/CreateUser"),

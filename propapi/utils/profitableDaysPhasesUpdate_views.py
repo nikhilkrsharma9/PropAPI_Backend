@@ -228,13 +228,13 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
                 user.phase = 0
                 user.save()
                 for ch in Challenge.objects.filter(userId=user, mt5Account=final_mt5):
-                    ch.mt5Account = None
-                    ch.accountType = None
-                    ch.status="Disabled"
-                    ch.phase = 0
+                   # ch.mt5Account = None
+                   # ch.accountType = None
+                    ch.status="Closed"
+                   # ch.phase = 0
                     ch.save()
                     # updating txn.status
-                    txn.status="Disabled"
+                    txn.status="Closed"
                     txn.save
             except Exception:
                 mt5_disabled = True

@@ -55,9 +55,9 @@ class AddDeposit(APIView):
                 return Response({"error": "Challenge not found for this user"}, status=404)
 
             # --- Check if Challenge is disabled ---
-            if challenge.status == "Disabled":
+            if challenge.status is "Closed" :#or "Closed":
                 return Response({
-                    "error": "This challenge has been disabled. Please create a new challenge before making a deposit."
+                    "error": "This challenge has been Closed. Please create a new challenge before making a deposit."
                 }, status=400)
 
         # --- Generate unique MT5 account if not provided ---
@@ -175,7 +175,7 @@ class AddDeposit(APIView):
                 challenge.deposit = float(DepositAmount)
                 challenge.accountSize=depositbalance_response.get("Amount")
                 challenge.accountType = AccountType
-                challenge.status="Enabled"
+                challenge.status="Active"
                 challenge.updatedAt = timezone.now()
                 challenge.save()
         # --- Final Response ---
