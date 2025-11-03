@@ -98,6 +98,7 @@ class Deposit(models.Model):
     challengeId = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name='deposits', db_index=True)
     deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
     accountSize = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
+    managerIndex = models.IntegerField(blank=True,null=True, db_index=True)
     mt5Account = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     status = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     leverage = models.CharField(max_length=50, blank=True, null=True, db_index=True)
@@ -143,20 +144,9 @@ class Transactions(models.Model):
 
 # --- AccountTypeLimits Model ---
 class AccountTypeLimits(models.Model):
-    ACCOUNT_CHOICES = [
-        ("Basic", "Basic"),
-        ("Silver", "Silver"),
-        ("Gold", "Gold"),
-    ]
-    PHASE_CHOICES = [
-        (1, "Phase 1"),
-        (2, "Phase 2"),
-        (3, "Phase 3"),
-    ]
-    MODE_CHOICES = [
-        ("demo", "Demo"),
-        ("live", "Live"),
-    ]
+    ACCOUNT_CHOICES = [("Basic", "Basic"),("Silver", "Silver"),("Gold", "Gold")]
+    PHASE_CHOICES = [(1, "Phase 1"),(2, "Phase 2"),(3, "Phase 3")]
+    MODE_CHOICES = [("demo", "Demo"),("live", "Live")]
     accountType = models.CharField(max_length=20, choices=ACCOUNT_CHOICES, db_index=True)
     phase = models.IntegerField(default=None, choices=PHASE_CHOICES, db_index=True)
     demoOrLive = models.CharField(max_length=10, choices=MODE_CHOICES, default="demo", db_index=True)

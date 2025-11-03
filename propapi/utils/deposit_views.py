@@ -133,6 +133,7 @@ class AddDeposit(APIView):
             "deposit": DepositAmount,
             "accountSize": Balance,
             "mt5Account": MT5Account,
+            "managerIndex":Manager_Index,
             "status": Status,
             "userId": user.id,
             "leverage": Leverage,

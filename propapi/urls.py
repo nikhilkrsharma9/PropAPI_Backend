@@ -12,6 +12,7 @@ from .utils.tradingDaysPhasesUpdate_views import *
 from .utils.profitableDaysPhasesUpdate_views import *
 from .utils.getAccounTypeLimits_views import *
 from .utils.transactionsByUsers import *
+from .utils.getAllChallenges import *
  
 urlpatterns = [
     path("prop/CreateUser/",CreateUserAccount.as_view(),name = "prop/CreateUser"),
@@ -26,6 +27,7 @@ urlpatterns = [
     path("prop/ProfitableDaysUpdate/",ProfitablePhaseUpdateDaily.as_view(),name="prop/ProfitableDaysUpdate"),
     path("prop/GetAccountTypeLimits/",GetAccountTypeLimits.as_view(),name="prop/GetAccountTypeLimits"),
     path("prop/GetTransactionsByUsers/",TransactionsListView.as_view(),name="prop/GetTransactionsByUsers"),
+    path("prop/getAllChallenges/",getAllChallenges.as_view(),name="prop/getAllChallenges"),
     
 ]
  
