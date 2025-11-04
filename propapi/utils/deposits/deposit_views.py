@@ -50,14 +50,14 @@ class AddDeposit(APIView):
         challenge = None
         if ChallengeId:
             try:
-                challenge = Challenge.objects.get(id=ChallengeId, userId=user)  # ensure belongs to user
+                challenge = Challenge.objects.get(id=ChallengeId, userId=user)
             except Challenge.DoesNotExist:
                 return Response({"error": "Challenge not found for this user"}, status=404)
 
-            # --- Check if Challenge is disabled ---
-            if challenge.status is "Closed" :#or "Closed":
+            # ✅ FIXED: Use value comparison, not object identity
+            if challenge.status.lower() == "closed":
                 return Response({
-                    "error": "This challenge has been Closed. Please create a new challenge before making a deposit."
+                    "error": "This challenge has been closed. Please create a new challenge before making a deposit."
                 }, status=400)
 
         # --- Generate unique MT5 account if not provided ---
@@ -82,7 +82,7 @@ class AddDeposit(APIView):
                     "Balance": Balance,
                     "Leverage": Leverage,
                     "Group_Name": GroupName,
-                    "Name":user.firstName,
+                    "Name": user.firstName,
                 },
                 headers=headers,
                 timeout=10
@@ -128,12 +128,12 @@ class AddDeposit(APIView):
                 "depositbalance_response": depositbalance_response
             }, status=400)
 
-        # --- Save Deposit locally (only if both APIs succeeded) ---
+        # --- Save Deposit locally ---
         deposit_data = {
             "deposit": DepositAmount,
             "accountSize": Balance,
             "mt5Account": MT5Account,
-            "managerIndex":Manager_Index,
+            "managerIndex": Manager_Index,
             "status": Status,
             "userId": user.id,
             "leverage": Leverage,
@@ -142,7 +142,7 @@ class AddDeposit(APIView):
             "depositSS": DepositSS,
             "couponCode": CouponCode,
             "challengeId": ChallengeId,
-            "transactionId":TransactionId, 
+            "transactionId": TransactionId,
             "method": Method,
             "accountAllocated": False,
             "createdAt": timezone.now(),
@@ -161,8 +161,8 @@ class AddDeposit(APIView):
             user.mt5Account = MT5Account
             user.masterPassword = mt5_data.get("Master_Pwd")
             user.investorPassword = mt5_data.get("Investor_Pwd")
-            user.deposit =  float(DepositAmount)
-            user.accountSize=depositbalance_response.get("Amount")
+            user.deposit = float(DepositAmount)
+            user.accountSize = depositbalance_response.get("Amount")
             user.accountType = AccountType
             user.updatedAt = timezone.now()
             user.save()
@@ -173,16 +173,18 @@ class AddDeposit(APIView):
                 challenge.masterPassword = mt5_data.get("Master_Pwd")
                 challenge.investorPassword = mt5_data.get("Investor_Pwd")
                 challenge.deposit = float(DepositAmount)
-                challenge.accountSize=depositbalance_response.get("Amount")
+                challenge.accountSize = depositbalance_response.get("Amount")
                 challenge.accountType = AccountType
-                challenge.status="Active"
+                challenge.status = "Active"
+                challenge.reason = "Approved"
                 challenge.updatedAt = timezone.now()
                 challenge.save()
+
         # --- Final Response ---
         response_data = {
-            "depositId":deposit_obj.id,
+            "depositId": deposit_obj.id,
             "userId": UserId,
-            "challengeId":ChallengeId,
+            "challengeId": ChallengeId,
             "deposit": str(DepositAmount),
             "accountSize": str(Balance),
             "mt5Account": MT5Account,
@@ -191,8 +193,7 @@ class AddDeposit(APIView):
             "groupName": GroupName,
             "accountType": AccountType,
             "depositSS": DepositSS,
-            "couponCode": CouponCode, 
-            "challengeId": ChallengeId,
+            "couponCode": CouponCode,
             "method": Method,
             "accountAllocated": False,
             "createdAt": deposit_obj.createdAt,

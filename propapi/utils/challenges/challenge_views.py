@@ -17,6 +17,9 @@ class AddChallenge(APIView):
             # Save the challenge
             challenge = serializer.save(
                 userId=user,
+                status="Pending", 
+                reason="Pending",
+                demoOrLive="demo",
                 createdAt=timezone.now(),
                 updatedAt=timezone.now(),
                 masterPassword=request.data.get('masterPassword', "000"),

@@ -225,6 +225,7 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
                 for ch in Challenge.objects.filter(userId=user, mt5Account=final_mt5):
                    # ch.mt5Account = None
                    # ch.accountType = None
+                    ch.reason = "Daily Loss Reached"
                     ch.status="Closed"
                    # ch.phase = 0
                     ch.save()

@@ -230,6 +230,7 @@ def update_trading_and_txn(user, data, managerIndex, API_KEY, newPhase, demoOrLi
                 for ch in Challenge.objects.filter(userId=user, mt5Account=final_mt5):
                    # ch.mt5Account = None
                    # ch.accountType = None
+                    ch.reason="Daily Loss Reached"
                     ch.status="Closed"
                    # ch.phase = 0
                     ch.save()
@@ -363,7 +364,8 @@ def disable_account_due_to_profitable_days(user, challenge, managerIndex, API_KE
         challenge.mt5Account = None
         challenge.accountType = None
         challenge.phase = 0
-        challenge.status = "Disabled"
+        challenge.status = "Closed"
+        challenge.reason = "Daily Loss Reached"
         challenge.save(update_fields=["mt5Account", "accountType", "phase", "status"])
     return mt5_disabled, disable_reason
 
