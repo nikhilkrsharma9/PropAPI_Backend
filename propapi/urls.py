@@ -14,7 +14,9 @@ from .utils.phases.profitableDaysPhasesUpdate_views import *
 from .utils.accountTypeLimits.getAccounTypeLimits_views import *
 from .utils.transactions.transactionsByUsers import *
 from .utils.challenges.getAllChallenges import *
- 
+from .utils.Emails.sendEmail_views import *
+from .utils.Emails.TestEmail_view import *
+
 urlpatterns = [
     path("prop/CreateUser/",CreateUserAccount.as_view(),name = "prop/CreateUser"),
     path("managers/all/",AllManagers.as_view(),name="managers/all" ),
@@ -29,6 +31,7 @@ urlpatterns = [
     path("prop/GetAccountTypeLimits/",GetAccountTypeLimits.as_view(),name="prop/GetAccountTypeLimits"),
     path("prop/GetTransactionsByUsers/",TransactionsListView.as_view(),name="prop/GetTransactionsByUsers"),
     path("prop/GetAllChallenges/",getAllChallenges.as_view(),name="prop/GetAllChallenges"),
-
+    path("prop/SendEmail/",SendEmail.as_view(),name="prop/SendEmail"),
+    path("prop/TestEmail/",TestEmailView.as_view(),name="prop/TestEmail"),
 ]
  
