@@ -15,7 +15,9 @@ from .utils.accountTypeLimits.getAccounTypeLimits_views import *
 from .utils.transactions.transactionsByUsers import *
 from .utils.challenges.getAllChallenges import *
 from .utils.Emails.sendEmail_views import *
-from .utils.Emails.TestEmail_view import *
+from .utils.Emails.TestEmail_views import *
+from .utils.Certificates.testCertificate_views import *
+from .utils.Certificates.phaseCertificate_views import *
 
 urlpatterns = [
     path("prop/CreateUser/",CreateUserAccount.as_view(),name = "prop/CreateUser"),
@@ -33,5 +35,7 @@ urlpatterns = [
     path("prop/GetAllChallenges/",getAllChallenges.as_view(),name="prop/GetAllChallenges"),
     path("prop/SendEmail/",SendEmail.as_view(),name="prop/SendEmail"),
     path("prop/TestEmail/",TestEmailView.as_view(),name="prop/TestEmail"),
+    path("prop/TestCertificate/",TestCertificatePDF.as_view(),name="prop/TestCertificate"),
+    path("prop/PhaseCertificate/",PhaseCertificatePDF.as_view(),name="prop/PhaseCertificate"),
 ]
  
