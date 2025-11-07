@@ -8,6 +8,7 @@ from ...models import Manager
 from ...serializers import ManagerSerializer
 from django.conf import settings
 BASE_URL = settings.BASE_URL
+EXTERNAL_KEY = settings.EXTERNAL_KEY
 
 class AllManagers(APIView):
     def get(self, request):
@@ -15,13 +16,13 @@ class AllManagers(APIView):
         endpoint = "/api/managers/all"
         # API_URL = f"{settings.BASE_URL}{endpoint}"
         API_URL = BASE_URL+"/api/managers/all"
-        API_KEY = request.headers.get("x-api-key")  # <-- from Postman
-        if not API_KEY:
-            return Response({"error": "x-api-key header is required"}, status=400)
+        # API_KEY = request.headers.get("x-api-key")  # <-- from Postman
+        # if not API_KEY:
+        #     return Response({"error": "x-api-key header is required"}, status=400)
 
         headers = {
             "Content-Type": "application/json",
-            "x-api-key": API_KEY
+            "x-api-key": EXTERNAL_KEY
         }
         try:
             response = requests.get(API_URL, headers=headers, timeout=15)

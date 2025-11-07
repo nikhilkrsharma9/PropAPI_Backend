@@ -11,6 +11,7 @@ import requests
 
 getcontext().prec = 10
 BASE_URL = settings.BASE_URL
+EXTERNAL_KEY = settings.EXTERNAL_KEY
 
 
 #  1️⃣ HELPER: FETCH MT5 ACCOUNT & CALCULATE BASIC VALUES
@@ -21,7 +22,7 @@ def fetch_mt5_and_calculate(user, managerIndex, API_KEY):
     mt5Account = user.mt5Account
     url = f"{BASE_URL}/api/mt5/GetUserInfoByAccounts"
     payload = {"Manager_Index": int(managerIndex), "MT5Accounts": [int(mt5Account)]}
-    headers = {"Content-Type": "application/json", "x-api-key": API_KEY}
+    headers = {"Content-Type": "application/json", "x-api-key": EXTERNAL_KEY}
 
     try:
         resp = requests.post(url, json=payload, headers=headers, timeout=15)

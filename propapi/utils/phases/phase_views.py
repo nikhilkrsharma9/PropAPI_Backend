@@ -14,6 +14,7 @@ import time
 
 getcontext().prec = 10
 BASE_URL = settings.BASE_URL
+EXTERNAL_KEY = settings.EXTERNAL_KEY
 
 
 # =====================================================
@@ -22,7 +23,7 @@ BASE_URL = settings.BASE_URL
 def _fetch_mt5_data_batch(managerIndex, API_KEY, accounts):
     """Fetch MT5 info for one or more accounts (safe retries, supports list input)."""
     url = f"{BASE_URL}/api/mt5/GetUserInfoByAccounts"
-    headers = {"Content-Type": "application/json", "x-api-key": API_KEY}
+    headers = {"Content-Type": "application/json", "x-api-key": EXTERNAL_KEY}
     payload = {"Manager_Index": int(managerIndex), "MT5Accounts": [int(a) for a in accounts]}
 
     for attempt in range(3):

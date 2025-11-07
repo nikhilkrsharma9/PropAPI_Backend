@@ -11,6 +11,7 @@ import requests, time
 
 getcontext().prec = 10
 BASE_URL = settings.BASE_URL
+EXTERNAL_KEY = settings.EXTERNAL_KEY
 
 
 # 🔁 Safe POST wrapper with retry to avoid MT5 blocking
@@ -34,7 +35,7 @@ def fetch_mt5_and_calculate(user, managerIndex, API_KEY):
     mt5Account = user.mt5Account
     url = f"{BASE_URL}/api/mt5/GetUserInfoByAccounts"
     payload = {"Manager_Index": int(managerIndex), "MT5Accounts": [int(mt5Account)]}
-    headers = {"Content-Type": "application/json", "x-api-key": API_KEY}
+    headers = {"Content-Type": "application/json", "x-api-key": EXTERNAL_KEY}
 
     try:
         resp = safe_post(url, json=payload, headers=headers)

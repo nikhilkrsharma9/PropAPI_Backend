@@ -10,6 +10,7 @@ from django.db import IntegrityError, transaction
 
 
 BASE_URL = settings.BASE_URL
+EXTERNAL_KEY = settings.EXTERNAL_KEY
 
 
 def generate_unique_mt5_account():
@@ -65,11 +66,11 @@ class AddDeposit(APIView):
             MT5Account = generate_unique_mt5_account()
 
         # --- Get API Key ---
-        API_KEY = request.headers.get("x-api-key")
-        if not API_KEY:
-            return Response({"error": "x-api-key header is required"}, status=400)
+        # API_KEY = request.headers.get("x-api-key")
+        # if not API_KEY:
+        #     return Response({"error": "x-api-key header is required"}, status=400)
 
-        headers = {"Content-Type": "application/json", "x-api-key": API_KEY}
+        headers = {"Content-Type": "application/json", "x-api-key": EXTERNAL_KEY}
 
         # --- External API 1: AddUser ---
         adduser_url = f"{BASE_URL}/api/mt5/Adduser"

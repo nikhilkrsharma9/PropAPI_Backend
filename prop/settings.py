@@ -144,7 +144,7 @@ load_dotenv()
 
 # Access them like this
 API_URL = os.getenv("API_URL")
-API_KEY = os.getenv("API_KEY")
+EXTERNAL_KEY = os.getenv("VIAPI_KEY")
 BASE_URL = os.getenv("BASE_URL")
 ADDUSER = os.getenv("ADDUSER")
 
