@@ -191,3 +191,17 @@ class TradingDays(models.Model):
             models.Index(fields=['userId', 'challengeId', 'date']),
             models.Index(fields=['mt5Account', 'accountType']),
         ]
+
+class Withdraw(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    totalProfit = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    availableProfit = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    totalWithdrawn = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    updatedAt = models.DateTimeField(auto_now=True)
+    createdAt = models.DateTimeField(auto_now = True)
+    def __str__(self):
+        return f"{self.user.firstName or ''} - Avl: {self.availableProfit}"
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "availableProfit"]),
+        ]
