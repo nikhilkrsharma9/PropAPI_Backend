@@ -4,15 +4,18 @@ from rest_framework import status
 from django.core.mail import EmailMessage, get_connection
 from django.conf import settings
 from ...models import User
+from django.conf import settings
 import re
+API_KEY = settings.API_KEY
 
 class SendEmail(APIView):
     def post(self, request):
         try:
-            # # 🔐 Verify API key
-            # api_key = request.headers.get("x-api-key")
-            # if api_key != settings.CRM_API_KEY:
-            #     return Response({"error": "Unauthorized"}, status=status.HTTP_401_UNAUTHORIZED)
+            XAPI_KEY = request.headers.get("x-api-key")
+            if not XAPI_KEY:
+                return Response({"error":"missing x-api-key"},status=400)
+            if not XAPI_KEY==API_KEY:
+                return Response({"error":"invalid x-api-key"},status=400)
 
             # 📥 Extract data
             target = str(request.data.get("target", "single")).strip().lower()

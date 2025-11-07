@@ -10,10 +10,17 @@ from datetime import datetime
 import os
 from django.conf import settings
 from ...models import User, Challenge  # Make sure Challenge is imported
+API_KEY = settings.API_KEY
 
 class PhaseCertificatePDF(APIView):
     def post(self, request):
         try:
+            # API-KEY
+            XAPI_KEY = request.headers.get("x-api-key")
+            if not XAPI_KEY:
+                return Response({"error":"missing X-api-key"},status = 400)
+            if not XAPI_KEY==API_KEY:
+                return Response({"error":"invalid x-api-key"},status=400)
             # --- Input Data ---
             user_id = request.data.get("userId")
             if not user_id:

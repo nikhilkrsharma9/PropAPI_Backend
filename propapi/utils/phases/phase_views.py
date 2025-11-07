@@ -15,6 +15,7 @@ import time
 getcontext().prec = 10
 BASE_URL = settings.BASE_URL
 EXTERNAL_KEY = settings.EXTERNAL_KEY
+API_KEY = settings.API_KEY
 
 
 # =====================================================
@@ -56,8 +57,6 @@ def _fetch_mt5_data_batch(managerIndex, API_KEY, accounts):
         except requests.exceptions.RequestException:
             time.sleep(1 * (2 ** attempt))
     return {}
-
-
 
 # =====================================================
 # 2️⃣ PHASE UPGRADE HELPER
@@ -298,10 +297,15 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
 # =====================================================
 class PhaseUpdate(APIView):
     def post(self, request):
+        # API_KEY
+        XAPI_KEY = request.headers.get("x-api-key")
+        if not XAPI_KEY:
+            return Response({"error":"missing x-api-key"},status=400)
+        if not XAPI_KEY==API_KEY:
+            return Response({"error":"invalid x-api-key"},status=400)
+        
         userId = request.data.get("userId")
         managerIndex = request.data.get("managerIndex")
-        API_KEY = request.headers.get("x-api-key")
-
         if not userId or managerIndex is None or API_KEY is None:
             return Response({"error": "userId, managerIndex, and x-api-key required"}, status=400)
         try:

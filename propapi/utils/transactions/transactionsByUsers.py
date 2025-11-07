@@ -3,10 +3,17 @@ from rest_framework.response import Response
 from rest_framework import status
 from django.conf import settings
 from ...models import Transactions
+API_KEY = settings.API_KEY
 
 class TransactionsListView(APIView):
     def get(self, request):
         try:
+            # API_KEY
+            XAPI_KEY = request.headers.get("x-api-key")
+            if not XAPI_KEY:
+                return Response({"error":"missing x-api-key"},status=400)
+            if not XAPI_KEY==API_KEY:
+                return Response({"error":"invalid x-api-key"},status=400)
             # --- Extract headers ---
             manager_index = request.query_params.get('managerIndex')
             user_id = request.query_params.get('userId')

@@ -12,6 +12,7 @@ import requests
 getcontext().prec = 10
 BASE_URL = settings.BASE_URL
 EXTERNAL_KEY = settings.EXTERNAL_KEY
+API_KEY = settings.API_KEY
 
 
 #  1️⃣ HELPER: FETCH MT5 ACCOUNT & CALCULATE BASIC VALUES
@@ -341,11 +342,17 @@ def phase_helper(user, managerIndex, API_KEY):
 #  5️⃣ MAIN ENDPOINT
 class PhaseUpdateDaily(APIView):
     def post(self, request):
+        # API_KEY
+        XAPI_KEY = request.headers.get("x-api-key")
+        if not XAPI_KEY:
+            return Response({"error":"missing x-api-key"},status=400)
+        if not XAPI_KEY==API_KEY:
+            return Response({"error":"invalid x-api-key"},status=400)
+        
         userId = request.data.get("userId")
         managerIndex = request.data.get("managerIndex")
-        API_KEY = request.headers.get("x-api-key")
-        if not userId or managerIndex is None or API_KEY is None:
-            return Response({"error": "userId, managerIndex, and x-api-key required"}, status=400)
+        if not userId or managerIndex is None:
+            return Response({"error": "userId, managerIndex required"}, status=400)
         try:
             user = User.objects.get(id=userId)
         except User.DoesNotExist:

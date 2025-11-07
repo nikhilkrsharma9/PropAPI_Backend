@@ -5,10 +5,17 @@ from rest_framework.response import Response
 from ...models import *
 from ...serializers import ChallengeSerializer
 from django.shortcuts import get_object_or_404
+from django.conf import settings
+API_KEY = settings.API_KEY
 
 
 class AddChallenge(APIView):
     def post(self, request):
+        XAPI_KEY = request.headers.get("x-api-key")
+        if not XAPI_KEY:
+            return Response({"error":"missing x-api-key"},status=400)
+        if not XAPI_KEY==API_KEY:
+            return Response({"error":"invalid x-api-key"},status=400)
         serializer = ChallengeSerializer(data=request.data)
         if serializer.is_valid():
             user_id = request.data.get('userId')

@@ -8,19 +8,24 @@ from ...models import Manager
 from ...serializers import ManagerSerializer
 from django.conf import settings
 BASE_URL = settings.BASE_URL
+API_KEY = settings.API_KEY
+EXTERNAL_KEY = settings.EXTERNAL_KEY
 
 class ManagerById(APIView):
     def post(self, request):
+        # API_KEY
+        XAPI_KEY = request.headers.get("x-api-key")
+        if not XAPI_KEY:
+            return Response({"error":"missing x-api-key"},status=400)
+        if not XAPI_KEY==API_KEY:
+            return Response({"error":"invalid x-api-key"},status=400)
         managerIndex = request.data.get("managerIndex")
-        API_KEY = request.headers.get("x-api-key")
-
         # 1️⃣ Validate input
         if not managerIndex:
             return Response(
                 {"error": "managerIndex is required."},
                 status=status.HTTP_400_BAD_REQUEST
             )
-
         try:
             # 2️⃣ Fetch manager by ID
             manager = Manager.objects.get(id=managerIndex)
@@ -29,22 +34,6 @@ class ManagerById(APIView):
                 {"error": "Manager not found."},
                 status=status.HTTP_404_NOT_FOUND
             )
-
-        # 3️⃣ Check API key only if it exists in DB
-        if manager.api_key:
-            # means this manager has a key → must match header
-            if not API_KEY:
-                return Response(
-                    {"error": "x-api-key header is required for this manager."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            if manager.api_key != API_KEY:
-                return Response(
-                    {"error": "Invalid API key."},
-                    status=status.HTTP_401_UNAUTHORIZED
-                )
-
         # 4️⃣ Return serialized data (either keyless or valid key)
         serializer = ManagerSerializer(manager)
         return Response(serializer.data, status=status.HTTP_200_OK)

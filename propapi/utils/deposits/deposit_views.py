@@ -8,9 +8,9 @@ from ...models import *
 import random
 from django.db import IntegrityError, transaction
 
-
 BASE_URL = settings.BASE_URL
 EXTERNAL_KEY = settings.EXTERNAL_KEY
+API_KEY = settings.API_KEY
 
 
 def generate_unique_mt5_account():
@@ -25,6 +25,12 @@ def generate_unique_mt5_account():
 class AddDeposit(APIView):
     def post(self, request):
         data = request.data
+        # API_KEY
+        XAPI_KEY = request.headers.get("x-api-key")
+        if not XAPI_KEY:
+            return Response({"error":"missing x-api-key"},status=400)
+        if not XAPI_KEY==API_KEY:
+            return Response({"error":"invalid x-api-key"},status=400)
 
         Manager_Index = data.get("managerIndex")
         UserId = data.get("userId")

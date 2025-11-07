@@ -5,9 +5,18 @@ from rest_framework.response import Response
 from rest_framework import status
 from ...models import User
 from ...serializers import UserSerializer
+from django.conf import settings
+API_KEY = settings.API_KEY
 
 class CreateUserAccount(APIView):
     def post(self, request):
+        # API_KEY
+        XAPI_KEY = request.headers.get("x-api-key")
+        if not XAPI_KEY:
+            return Response({"error":"missing x-api-key"},status=400)
+        if not XAPI_KEY==API_KEY:
+            return Response({"error":"invalid x-api-key"},status=400)
+        
         serializer = UserSerializer(data=request.data)
         if serializer.is_valid():
             # Save the user normally

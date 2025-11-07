@@ -2,7 +2,8 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.utils import timezone
 from ...models import AccountTypeLimits
-
+from django.conf import settings
+API_KEY = settings.API_KEY
 
 class UpdateAccountTypeLimits(APIView):
     """
@@ -18,12 +19,14 @@ class UpdateAccountTypeLimits(APIView):
     """
 
     def post(self, request):
-        API_KEY = request.headers.get("x-api-key")
-        if not API_KEY:
-            return Response({"error": "x-api-key header is required"}, status=400)
+        XAPI_KEY = request.headers.get("x-api-key")
+        if not XAPI_KEY:
+            return Response({"error":"x-api-key missing"}, status=400)
+        if not XAPI_KEY==API_KEY:
+            return Response({"error": "invalid x-api-key"}, status=400)
 
         accountType = request.data.get("accountType")
-        phase = request.data.get("phase")
+        phase = request.data.get("phase")  
         demoOrLive = request.data.get("demoOrLive")
 
         maxProfit = request.data.get("maxProfit")

@@ -4,6 +4,8 @@ from rest_framework import status
 from django.db.models import Prefetch
 from django.conf import settings
 from ...models import User, Challenge, Deposit
+from django.conf import settings
+API_KEY=settings.API_KEY
 
 # ---- Serialize User ----
 def getUser(user):
@@ -65,7 +67,13 @@ def getChallenge(challenge):
 
 # ---- Main API ----
 class getAllChallenges(APIView):
-    def get(self, request):  # ✅ changed to POST so we can accept payload
+    def get(self, request): # ✅ changed to POST so we can accept payload
+        
+        XAPI_KEY = request.headers.get("x-api-key")
+        if not XAPI_KEY:
+            return Response({"error":"missing x-api-key"},status=400)
+        if not XAPI_KEY==API_KEY:
+            return Response({"error":"invalid x-api-key"},status=400)
         try:
             filter_by = request.query_params.get("filterBy", None)
 
