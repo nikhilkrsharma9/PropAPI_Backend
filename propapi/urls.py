@@ -19,6 +19,7 @@ from .utils.Emails.TestEmail_views import *
 from .utils.Certificates.testCertificate_views import *
 from .utils.Certificates.phaseCertificate_views import *
 from .utils.Certificates.payoutCertificate_views import *
+from .utils.withdraw.Withdraw import *
 
 urlpatterns = [
     path("prop/CreateUser/",CreateUserAccount.as_view(),name = "prop/CreateUser"),
@@ -39,5 +40,7 @@ urlpatterns = [
     path("prop/TestCertificate/",TestCertificatePDF.as_view(),name="prop/TestCertificate"),
     path("prop/PhaseCertificate/",PhaseCertificatePDF.as_view(),name="prop/PhaseCertificate"),
     path("prop/PayoutCertificate/",PayoutCertificatePDF.as_view(),name = "prop/PayoutCertificate"),
+    path("prop/WithdrawProfit/",WithdrawProfit.as_view(),name="prop/WithdrawProfit"),
+    
 ]
  

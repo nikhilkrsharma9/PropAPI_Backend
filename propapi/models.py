@@ -1,5 +1,7 @@
 from django.db import models
 from django.utils import timezone
+from decimal import Decimal
+
 
 # --- Manager Model ---
 class Manager(models.Model):
@@ -192,16 +194,26 @@ class TradingDays(models.Model):
             models.Index(fields=['mt5Account', 'accountType']),
         ]
 
+# from django.db import models
+# from django.utils import timezone
+# from decimal import Decimal
+
+
+# models/withdraw.py
+
+# from django.db import models
+# from django.utils import timezone
+# from decimal import Decimal
+
 class Withdraw(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE)
-    totalProfit = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    availableProfit = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    totalWithdrawn = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    user = models.ForeignKey('User', on_delete=models.CASCADE)
+    amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    totalProfit = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+    leftProfit = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+    status = models.CharField(max_length=20, default='pending')
+    method = models.CharField(max_length=50, blank=True, null=True)
+    createdAt = models.DateTimeField(default=timezone.now)
     updatedAt = models.DateTimeField(auto_now=True)
-    createdAt = models.DateTimeField(auto_now = True)
+
     def __str__(self):
-        return f"{self.user.firstName or ''} - Avl: {self.availableProfit}"
-    class Meta:
-        indexes = [
-            models.Index(fields=["user", "availableProfit"]),
-        ]
+        return f"{self.user} | totalProfit={self.totalProfit} | leftProfit={self.leftProfit}"

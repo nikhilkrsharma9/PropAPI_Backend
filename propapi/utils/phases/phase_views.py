@@ -1,5 +1,3 @@
-# views/phase_update.py
-
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
@@ -7,7 +5,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.db import transaction
 from decimal import Decimal, getcontext
-from ...models import User, Deposit, Challenge, Transactions, AccountTypeLimits
+from ...models import User, Deposit, Challenge, Transactions, AccountTypeLimits, Withdraw
 from ..deposits.deposit_views import AddDeposit
 import requests
 import time
@@ -22,7 +20,6 @@ API_KEY = settings.API_KEY
 # 1️⃣ MT5 DATA FETCH (Supports Batch + Retries)
 # =====================================================
 def _fetch_mt5_data_batch(managerIndex, API_KEY, accounts):
-    """Fetch MT5 info for one or more accounts (safe retries, supports list input)."""
     url = f"{BASE_URL}/api/mt5/GetUserInfoByAccounts"
     headers = {"Content-Type": "application/json", "x-api-key": EXTERNAL_KEY}
     payload = {"Manager_Index": int(managerIndex), "MT5Accounts": [int(a) for a in accounts]}
@@ -35,7 +32,6 @@ def _fetch_mt5_data_batch(managerIndex, API_KEY, accounts):
                 if isinstance(data, list) and data:
                     result_map = {}
                     for acc in data:
-                        # find account key dynamically
                         acc_id = (
                             acc.get("Login")
                             or acc.get("login")
@@ -58,11 +54,11 @@ def _fetch_mt5_data_batch(managerIndex, API_KEY, accounts):
             time.sleep(1 * (2 ** attempt))
     return {}
 
+
 # =====================================================
 # 2️⃣ PHASE UPGRADE HELPER
 # =====================================================
 def _handle_phase_upgrade(user, managerIndex, API_KEY, percent, currentPhase):
-    """Check and apply phase upgrade logic based on DB limits."""
     accountType = user.accountType or "Basic"
     accountType_normalized = accountType.strip().capitalize()
     limits_obj = AccountTypeLimits.objects.filter(
@@ -86,13 +82,11 @@ def _handle_phase_upgrade(user, managerIndex, API_KEY, percent, currentPhase):
     phaseMessage = "No phase upgrade"
     new_mt5_account, new_deposit_id = None, None
 
-    # upgrade condition
     if maxProfit != Decimal("Infinity") and percent >= maxProfit and next_limits_obj:
         newPhase = currentPhase + 1
         phaseMessage = f"Phase upgraded to {newPhase} for reaching {maxProfit}% profit target."
         demoOrLive = (next_limits_obj.demoOrLive or demoOrLive).lower()
 
-        # Apply phase upgrade in DB
         user.phase = newPhase
         user.demoOrLive = demoOrLive
         user.updatedAt = timezone.now()
@@ -148,7 +142,6 @@ def _handle_phase_upgrade(user, managerIndex, API_KEY, percent, currentPhase):
 # =====================================================
 def _monitor_and_disable_losses(user, managerIndex, API_KEY, txn, profitNLoss, unrealized, account_size,
                                overAllLossLimit, dailyLossLimit):
-    """Monitor loss and disable account dynamically."""
     mt5_disabled = False
     disable_reason = ""
 
@@ -205,7 +198,7 @@ def _monitor_and_disable_losses(user, managerIndex, API_KEY, txn, profitNLoss, u
 
 
 # =====================================================
-# 4️⃣ MAIN PHASE HELPER (Unchanged)
+# 4️⃣ MAIN PHASE HELPER
 # =====================================================
 def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
     if not user:
@@ -215,7 +208,6 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
     if not user.mt5Account:
         return {"error": "User does not have any MT5 account yet"}, 404
 
-    # --- Fetch MT5 info (batch-ready + retry)
     mt5_data_map = _fetch_mt5_data_batch(managerIndex, API_KEY, [user.mt5Account])
     if not mt5_data_map or int(user.mt5Account) not in mt5_data_map:
         return {"error": "Invalid or empty response from MT5 server"}, 400
@@ -237,12 +229,10 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
     overAllLossLimit = Decimal(str(limits_obj.overAllLossLimit or 5)) if limits_obj else Decimal("5")
     dailyLossLimit = Decimal(str(limits_obj.dailyLossLimit or 8)) if limits_obj else Decimal("8")
 
-    # --- Phase Upgrade
     newPhase, demoOrLive, phaseMessage, new_mt5_account, new_deposit_id = _handle_phase_upgrade(
         user, managerIndex, API_KEY, percent, currentPhase
     )
 
-    # --- Challenge sync
     for ch in Challenge.objects.filter(userId=user, mt5Account=user.mt5Account):
         ch.demoOrLive = demoOrLive
         if newPhase > int(ch.phase or 0):
@@ -250,7 +240,6 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
         ch.updatedAt = timezone.now()
         ch.save()
 
-    # --- Transactions update
     txn, _ = Transactions.objects.get_or_create(
         userId=user,
         mt5Account=user.mt5Account,
@@ -263,14 +252,37 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
     txn.accountSize = user.accountSize
     txn.save()
 
-    # --- Loss Monitoring
     mt5_disabled, disable_reason = _monitor_and_disable_losses(
         user, managerIndex, API_KEY, txn, profitNLoss, unrealized, account_size, overAllLossLimit, dailyLossLimit
     )
     if mt5_disabled:
         phaseMessage += f" | {disable_reason}"
 
-    # --- Response
+    # =====================================================
+    # 🔹 Withdraw Profit Auto Update
+    # =====================================================
+    try:
+        totalProfit = profitNLoss if profitNLoss > 0 else Decimal('0.00')
+        withdraw_obj = Withdraw.objects.filter(user=user).order_by('-createdAt').first()
+        if withdraw_obj:
+            withdraw_obj.totalProfit = totalProfit
+            withdraw_obj.leftProfit = totalProfit - withdraw_obj.amount
+            withdraw_obj.updatedAt = timezone.now()
+            withdraw_obj.save()
+        else:
+            Withdraw.objects.create(
+                user=user,
+                amount=Decimal('0.00'),
+                totalProfit=totalProfit,
+                leftProfit=totalProfit,
+                status='pending',
+            )
+    except Exception as e:
+        print(f"[Withdraw Update Error] {e}")
+
+    # =====================================================
+    # Response
+    # =====================================================
     response_payload = {
         "message": phaseMessage if newPhase > currentPhase else "Phase, type, and losses updated successfully",
         "userId": user.id,
@@ -293,11 +305,10 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
 
 
 # =====================================================
-# 5️⃣ CLASS VIEW (Unchanged)
+# 5️⃣ CLASS VIEW
 # =====================================================
 class PhaseUpdate(APIView):
     def post(self, request):
-        # API_KEY
         XAPI_KEY = request.headers.get("x-api-key")
         if not XAPI_KEY:
             return Response({"error":"missing x-api-key"},status=400)
