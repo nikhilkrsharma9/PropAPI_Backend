@@ -15,22 +15,17 @@ BASE_URL = settings.BASE_URL
 EXTERNAL_KEY = settings.EXTERNAL_KEY
 API_KEY = settings.API_KEY
 
-# profitablePhaseBy_Challenge.py
-
 from .tradingDaysPhasesUpdate_views import (
     update_phase_logic,
     update_trading_and_txn,
     fetch_mt5_and_calculate
 )
+
 # =========================================================
 #  1️⃣ FETCHING & LIMIT LOGIC
 # =========================================================
 def fetch_mt5_data(user, managerIndex):
-    """
-    Fetches MT5 account info from the external API and computes profit/loss
-    based on live equity vs. initial deposit.
-    """
-
+    """Fetch MT5 account info and compute live profit/loss snapshot"""
     if not user.mt5Account:
         return {"error": "User does not have any MT5 account."}, 404
 
@@ -46,27 +41,20 @@ def fetch_mt5_data(user, managerIndex):
     except requests.exceptions.RequestException as e:
         return {"error": f"External API failed: {str(e)}"}, 500
 
-    # ✅ Validate response shape
     if not isinstance(external_data, list) or not external_data:
         return {"error": "Invalid or empty response from MT5 server"}, 400
 
     acc_info = external_data[0]
-
-    # ✅ Get live MT5 account info
     equity = Decimal(str(acc_info.get("Equity", "0") or "0"))
-    balance = Decimal(str(acc_info.get("Balance", "0") or "0"))
-    unrealized = Decimal(str(acc_info.get("UnRealizedPL", "0") or "0"))
     account_size = Decimal(str(user.accountSize or "0"))
+    unrealized = Decimal(str(acc_info.get("UnRealizedPL", "0") or "0"))
 
-    # ✅ Calculate profit/loss
     profitNLoss = equity - account_size
     percent = (profitNLoss / account_size * 100).quantize(Decimal("0.01")) if account_size > 0 else Decimal("0.00")
 
-    # ✅ Determine accountType, currentPhase
     accountType = (user.accountType or "Basic").capitalize()
     currentPhase = getattr(user, "phase", 1) or 1
 
-    # ✅ Fetch dynamic limits
     limits = AccountTypeLimits.objects.filter(
         accountType__iexact=accountType, phase=currentPhase
     ).first()
@@ -79,7 +67,6 @@ def fetch_mt5_data(user, managerIndex):
         "accountType": accountType,
         "account_size": account_size,
         "equity": equity,
-        "balance": balance,
         "unrealized": unrealized,
         "profitNLoss": profitNLoss,
         "percent": percent,
@@ -94,128 +81,110 @@ def fetch_mt5_data(user, managerIndex):
 # =========================================================
 #  2️⃣ UPDATE TRADING DAYS
 # =========================================================
-def update_trading_days(data):
+@transaction.atomic
+def update_trading_days(user, data, final_mt5):
     """
-    Updates TradingDays with:
-    - Carries forward only profitNLoss from last MT5 if upgraded
-    - Resets tradingDaysCount & profitableDaysCount for new MT5
-    - Only increases counts when an actual trade (profit/loss != 0) occurs
+    Update TradingDays (production-stable):
+    - profitNLoss snapshot = equity - deposit
+    - carry forward only once when MT5 changes
+    - tradingDaysCount/ProfitableDaysCount only increase with trades
     """
-    user, mt5Account = data["user"], data["mt5Account"]
-    today = timezone.localdate()
+    try:
+        today = timezone.localdate()
+        account_size = Decimal(str(data.get("account_size", "0") or "0"))
+        if account_size <= 0:
+            return 0, 0
 
-    # --- Find related challenge ---
-    challenge = Challenge.objects.filter(userId=user, mt5Account=mt5Account).first()
-    if not challenge:
-        challenge = Challenge.objects.filter(userId=user).order_by("-createdAt").first()
+        equity = Decimal(str(data.get("equity", "0") or "0"))
+        current_profit = equity - account_size
+        current_profit_percent = (current_profit / account_size * 100).quantize(Decimal("0.01"))
 
-    equity = Decimal(str(data["equity"] or 0))
-    account_size = Decimal(str(data["account_size"] or 0))
-    if account_size <= 0:
-        return 0, 0
+        challenge = Challenge.objects.filter(userId=user, mt5Account=final_mt5).first()
+        if not challenge:
+            challenge = Challenge.objects.filter(userId=user).order_by("-createdAt").first()
 
-    # --- Current profit/loss ---
-    current_profit = equity - account_size
-    current_profit_percent = (current_profit / account_size * 100).quantize(Decimal("0.01"))
+        # Check if MT5 is new
+        prev_td_for_account = TradingDays.objects.filter(userId=user, mt5Account=final_mt5).order_by("-date").first()
 
-    # --- Previous record for this MT5 ---
-    prev_td = TradingDays.objects.filter(userId=user, mt5Account=mt5Account).order_by("-date").first()
+        # ✅ Snapshot logic — carry forward only once
+        if not prev_td_for_account:
+            prev_any = TradingDays.objects.filter(userId=user).exclude(mt5Account=final_mt5).order_by("-date").first()
+            carry_forward_base = Decimal(str(prev_any.profitNLoss)) if prev_any else Decimal("0")
+            profitNLoss_live = carry_forward_base + current_profit
+        else:
+            profitNLoss_live = current_profit
 
-    # 🧠 If this is a *new* MT5 account (no prior records)
-    if not prev_td:
-        prev_any = TradingDays.objects.filter(userId=user).exclude(mt5Account=mt5Account).order_by("-date").first()
-        carry_forward_profit = Decimal(str(prev_any.profitNLoss)) if prev_any else Decimal("0")
+        if current_profit == 0:
+            return 0, 0
 
-        prev_cumulative = carry_forward_profit
-        prev_max_profit = Decimal("0")
-        prev_daily_loss = Decimal("0")
-        prev_overall_loss = Decimal("0")
+        prev_max_profit = Decimal(str(prev_td_for_account.maxProfit)) if prev_td_for_account else Decimal("0")
+        prev_daily_loss = Decimal(str(prev_td_for_account.dailyLoss)) if prev_td_for_account else Decimal("0")
+        prev_overall_loss = Decimal(str(prev_td_for_account.overAllLoss)) if prev_td_for_account else Decimal("0")
 
-        tradingDaysCount = 0
-        profitableDaysCount = 0
-    else:
-        prev_cumulative = Decimal(str(prev_td.profitNLoss))
-        prev_max_profit = Decimal(str(prev_td.maxProfit))
-        prev_daily_loss = Decimal(str(prev_td.dailyLoss))
-        prev_overall_loss = Decimal(str(prev_td.overAllLoss))
-        tradingDaysCount = int(prev_td.tradingDaysCount or 0)
-        profitableDaysCount = int(prev_td.profitableDaysCount or 0)
-
-    # --- Compute cumulative profit ---
-    cumulative_profit = prev_cumulative + current_profit
-    current_loss_percent = abs(current_profit_percent) if current_profit_percent < 0 else Decimal("0")
-
-    # --- maxProfit, dailyLoss, overallLoss logic ---
-    if current_profit_percent > 0 and current_profit_percent > prev_max_profit:
-        new_max_profit = current_profit_percent
-    else:
+        # new highs / lows
         new_max_profit = prev_max_profit
+        if current_profit_percent > 0 and current_profit_percent > prev_max_profit:
+            new_max_profit = current_profit_percent
 
-    new_daily_loss = max(prev_daily_loss, current_loss_percent)
-    new_overall_loss = max(prev_overall_loss, current_loss_percent)
+        current_loss_percent = abs(current_profit_percent) if current_profit_percent < 0 else Decimal("0")
+        new_daily_loss = max(prev_daily_loss, current_loss_percent)
+        new_overall_loss = max(prev_overall_loss, current_loss_percent)
 
-    # 🚫 If no trade yet (profit/loss == 0), do not create or count trading day
-    if current_profit == 0:
+        td = TradingDays.objects.filter(userId=user, mt5Account=final_mt5, date__date=today).first()
+
+        if not td:
+            tradingDaysCount = TradingDays.objects.filter(userId=user, mt5Account=final_mt5).count() + 1
+            profitableDaysCount = TradingDays.objects.filter(userId=user, mt5Account=final_mt5, profitNLoss__gt="0").count()
+            if profitNLoss_live > 0:
+                profitableDaysCount += 1
+
+            td = TradingDays.objects.create(
+                userId=user,
+                challengeId=challenge,
+                mt5Account=str(final_mt5),
+                accountType=data.get("accountType") or user.accountType or "",
+                accountSize=str(account_size),
+                deposit=str(user.deposit or 0),
+                profitNLoss=str(profitNLoss_live),
+                maxProfit=str(new_max_profit),
+                dailyLoss=str(new_daily_loss),
+                overAllLoss=str(new_overall_loss),
+                tradingDaysCount=str(tradingDaysCount),
+                profitableDaysCount=str(profitableDaysCount),
+            )
+        else:
+            td.profitNLoss = str(profitNLoss_live)
+            td.maxProfit = str(new_max_profit)
+            td.dailyLoss = str(new_daily_loss)
+            td.overAllLoss = str(new_overall_loss)
+            tradingDaysCount = TradingDays.objects.filter(userId=user, mt5Account=final_mt5).count()
+            profitableDaysCount = TradingDays.objects.filter(userId=user, mt5Account=final_mt5, profitNLoss__gt="0").count()
+            td.tradingDaysCount = str(tradingDaysCount)
+            td.profitableDaysCount = str(profitableDaysCount)
+            td.updatedAt = timezone.now()
+            td.save(update_fields=[
+                "profitNLoss", "maxProfit", "dailyLoss", "overAllLoss",
+                "tradingDaysCount", "profitableDaysCount", "updatedAt"
+            ])
+
         return tradingDaysCount, profitableDaysCount
 
-    # ✅ Proceed only if actual profit/loss happened
-    td = TradingDays.objects.filter(
-        userId=user, mt5Account=mt5Account, date__date=today
-    ).first()
-
-    if not td:
-        tradingDaysCount += 1
-        if current_profit > 0:
-            profitableDaysCount += 1
-
-        td = TradingDays.objects.create(
-            userId=user,
-            challengeId=challenge,
-            mt5Account=mt5Account,
-            accountType=data["accountType"],
-            accountSize=str(account_size),
-            deposit=str(user.deposit or 0),
-            profitNLoss=str(cumulative_profit),
-            maxProfit=str(new_max_profit),
-            dailyLoss=str(new_daily_loss),
-            overAllLoss=str(new_overall_loss),
-            tradingDaysCount=str(tradingDaysCount),
-            profitableDaysCount=str(profitableDaysCount),
-        )
-    else:
-        td.profitNLoss = str(cumulative_profit)
-        td.maxProfit = str(new_max_profit)
-        td.dailyLoss = str(new_daily_loss)
-        td.overAllLoss = str(new_overall_loss)
-        td.updatedAt = timezone.now()
-
-        # --- Update day counts ---
-        tradingDaysCount = TradingDays.objects.filter(userId=user, mt5Account=mt5Account).count()
-        profitableDaysCount = TradingDays.objects.filter(
-            userId=user, mt5Account=mt5Account, profitNLoss__gt="0"
-        ).count()
-
-        td.tradingDaysCount = str(tradingDaysCount)
-        td.profitableDaysCount = str(profitableDaysCount)
-        td.save(update_fields=["profitNLoss", "maxProfit", "dailyLoss", "overAllLoss", "tradingDaysCount", "profitableDaysCount", "updatedAt"])
-
-    return tradingDaysCount, profitableDaysCount
+    except Exception as e:
+        print(f"[TradingDays Update Error] {e}")
+        return 0, 0
 
 
 # =========================================================
 #  3️⃣ DISABLEMENT LOGIC
 # =========================================================
 def check_disable_condition(user, mt5Account, managerIndex, tradingDaysCount, profitableDaysCount):
-    """
-    Disables user & challenge if mathematically impossible to reach profitable target.
-    """
+    """Disable MT5 if profitable target unreachable mathematically."""
     reqTrading = int(user.tradingDays or 0)
     reqProfitable = int(user.profitableDays or 0)
 
     remainingDays = max(reqTrading - tradingDaysCount, 0)
     remainingProfitable = max(reqProfitable - profitableDaysCount, 0)
 
-    # --- If impossible to reach profitable targets ---
     if remainingDays < remainingProfitable:
         disable_url = f"{BASE_URL}/api/mt5/EnableProfileAccount"
         params = {"Manager_Index": managerIndex, "MT5Account": mt5Account, "Status": 0}
@@ -250,9 +219,7 @@ def check_disable_condition(user, mt5Account, managerIndex, tradingDaysCount, pr
 #  4️⃣ PHASE + PROFIT LOGIC WRAPPER
 # =========================================================
 def handle_phase_and_profit(user, data, managerIndex):
-    """
-    Handles phase upgrade, transaction update, and withdraw sync.
-    """
+    """Handles phase upgrade, transaction update, and withdraw sync."""
     (
         newPhase,
         demoOrLive,
@@ -268,7 +235,7 @@ def handle_phase_and_profit(user, data, managerIndex):
         user, data, managerIndex, API_KEY, newPhase, demoOrLive, new_mt5_account=new_mt5
     )
 
-    # --- Withdraw sync ---
+    # Withdraw sync
     try:
         totalProfit = data["profitNLoss"] if data["profitNLoss"] > 0 else Decimal("0.00")
         withdraw = Withdraw.objects.filter(user=user).order_by("-createdAt").first()
@@ -309,24 +276,27 @@ def profitable_trading_days_core(user, managerIndex):
     if "error" in data:
         return data, status
 
+    # Handle phase + transactions first
+    phase_result = handle_phase_and_profit(user, data, managerIndex)
+    new_mt5 = phase_result.get("new_mt5")
+    final_mt5 = new_mt5 or data.get("mt5Account")
+
     # --- Update Trading Days Counts ---
-    tradingDaysCount, profitableDaysCount = update_trading_days(data)
+    tradingDaysCount, profitableDaysCount = update_trading_days(user, data, final_mt5)
 
     # --- Disablement Check ---
     disabled, disable_data = check_disable_condition(
-        user, data["mt5Account"], managerIndex, tradingDaysCount, profitableDaysCount
+        user, final_mt5, managerIndex, tradingDaysCount, profitableDaysCount
     )
     if disabled:
-        disable_data.update({"userId": user.id, "mt5Account": data["mt5Account"]})
+        disable_data.update({"userId": user.id, "mt5Account": final_mt5})
         return disable_data, 200
 
-    # --- Normal Update Flow ---
-    phase_result = handle_phase_and_profit(user, data, managerIndex)
-
+    # --- Build Response ---
     response = {
         "message": phase_result["phaseMessage"],
         "userId": user.id,
-        "mt5Account": data["mt5Account"],
+        "mt5Account": final_mt5,
         "profitNLoss %": f"{data['percent']} %",
         "phase": phase_result["newPhase"],
         "profitNLoss": str(data["profitNLoss"]),
@@ -369,6 +339,6 @@ class ProfitablePhaseUpdate(APIView):
             return Response({"error": "User not found"}, status=404)
 
         with transaction.atomic():
-            resp, status = profitable_trading_days_core(user, managerIndex) 
+            resp, status = profitable_trading_days_core(user, managerIndex)
 
         return Response(resp, status=status)
