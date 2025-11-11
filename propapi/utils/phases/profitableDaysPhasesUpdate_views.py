@@ -425,8 +425,8 @@ def phase_helper(user, managerIndex, API_KEY):
     # Step 2: Get trading day requirements
     latest_challenge = Challenge.objects.filter(userId=user).order_by("-createdAt").first()
     current_phase = int(data.get("currentPhase", 0))
-    requiredTradingDays = int(user.passedTradingDays or 0)
-    profitableDaysRequired = int(user.profitableTradingDaysRequired or 0)
+    requiredTradingDays = int(user.tradingDays or 0)
+    profitableDaysRequired = int(user.profitableDays or 0)
     
     latest_day = TradingDays.objects.filter(
         userId=user, 

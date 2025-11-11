@@ -11,6 +11,7 @@ from .utils.tradingDays.changeTradingDays_views import *
 from .utils.accountTypeLimits.accountTypeLimits_views import *
 from .utils.phases.tradingDaysPhasesUpdate_views import *
 from .utils.phases.profitableDaysPhasesUpdate_views import *
+from .utils.phases.profitablePhaseUpdate import *
 from .utils.accountTypeLimits.getAccounTypeLimits_views import *
 from .utils.transactions.transactionsByUsers import *
 from .utils.challenges.getAllChallenges import *
@@ -20,6 +21,7 @@ from .utils.Certificates.testCertificate_views import *
 from .utils.Certificates.phaseCertificate_views import *
 from .utils.Certificates.payoutCertificate_views import *
 from .utils.withdraw.Withdraw import *
+
 
 urlpatterns = [
     path("prop/CreateUser/",CreateUserAccount.as_view(),name = "prop/CreateUser"),
@@ -32,8 +34,9 @@ urlpatterns = [
     path("prop/UpdateAccountTypeLimits/",UpdateAccountTypeLimits.as_view(),name="prop/UpdateAccountTypeLimits"),
     path("prop/TradingDaysUpdate/",PhaseUpdateDaily.as_view(),name="prop/TradingDaysUpdate"),  
     path("prop/ProfitableDaysUpdate/",ProfitablePhaseUpdateDaily.as_view(),name="prop/ProfitableDaysUpdate"),
+    path("prop/ProfitablePhaseUpdate/",ProfitablePhaseUpdate.as_view(),name="prop/ProfitablePhaseUpdate"),
     path("prop/GetAccountTypeLimits/",GetAccountTypeLimits.as_view(),name="prop/GetAccountTypeLimits"),
-    path("prop/GetTransactionsByUsers/",TransactionsListView.as_view(),name="prop/GetTransactionsByUsers"),
+    path("prop/GetTransactionsByUsers/",TransactionsListView.as_view(),name="prop/GetTransactionsByUsers"), 
     path("prop/GetAllChallenges/",getAllChallenges.as_view(),name="prop/GetAllChallenges"),
     path("prop/SendEmail/",SendEmail.as_view(),name="prop/SendEmail"),
     path("prop/TestEmail/",TestEmailView.as_view(),name="prop/TestEmail"),

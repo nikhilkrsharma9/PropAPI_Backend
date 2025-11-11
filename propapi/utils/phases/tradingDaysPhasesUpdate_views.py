@@ -5,7 +5,7 @@ from django.utils import timezone
 from django.conf import settings
 from django.db import transaction
 from decimal import Decimal, getcontext
-from ...models import User, Deposit, Challenge, Transactions, AccountTypeLimits, TradingDays
+from ...models import User, Deposit, Challenge, Transactions, AccountTypeLimits, TradingDays, Withdraw
 from ..deposits.deposit_views import AddDeposit
 import requests
 
@@ -93,8 +93,8 @@ def update_phase_logic(user, data, managerIndex, API_KEY):
     maxProfit = Decimal(str(current_limit.maxProfit or "Infinity")) if current_limit else Decimal("Infinity")
     demoOrLive = (current_limit.demoOrLive or "demo").lower() if current_limit else "demo"
 
-    # ✅ requiredTradingDays = user.passedTradingDays
-    requiredTradingDays = int(user.passedTradingDays or 0)
+    # ✅ requiredTradingDays = user.tradingDays
+    requiredTradingDays = int(user.tradingDays or 0)
 
     # ✅ Dynamically count profitable trading days
     profitable_days_qs = TradingDays.objects.filter(
@@ -103,7 +103,7 @@ def update_phase_logic(user, data, managerIndex, API_KEY):
         profitNLoss__gt="0"
     ).values_list("date__date", flat=True).distinct()
 
-    passedTradingDays = profitable_days_qs.count()
+    tradingDays = profitable_days_qs.count()
 
     # ✅ If current MT5 shows profit but no record yet, count today as an additional day
     if data["profitNLoss"] > 0:
@@ -114,17 +114,17 @@ def update_phase_logic(user, data, managerIndex, API_KEY):
             date__date=today
         ).exists()
         if not has_today_entry:
-            passedTradingDays += 1
+            tradingDays += 1
 
     # ✅ Compute left days dynamically
-    leftTradingDays = max(requiredTradingDays - passedTradingDays, 0)
+    leftTradingDays = max(requiredTradingDays - tradingDays, 0)
 
     # ✅ Phase upgrade logic
     if maxProfit != Decimal("Infinity") and percent >= maxProfit and next_limit:
         newPhase = currentPhase + 1
         upgrade_reason = "profit_target"
         phaseMessage = f"Phase upgraded to {newPhase} for reaching {maxProfit}% target."
-    elif passedTradingDays >= requiredTradingDays and requiredTradingDays > 0 and next_limit:
+    elif tradingDays >= requiredTradingDays and requiredTradingDays > 0 and next_limit:
         newPhase = currentPhase + 1
         upgrade_reason = "profitable_days"
         phaseMessage = f"Phase upgraded to {newPhase} for completing {requiredTradingDays} profitable days."
@@ -197,7 +197,7 @@ def update_phase_logic(user, data, managerIndex, API_KEY):
         new_mt5_account,
         new_deposit_id,
         phaseMessage,
-        passedTradingDays,
+        tradingDays,
         leftTradingDays,
         requiredTradingDays,
     )
@@ -305,7 +305,7 @@ def phase_helper(user, managerIndex, API_KEY):
         new_mt5,
         new_dep,
         phaseMessage,
-        passedTradingDays,
+        tradingDays,
         leftTradingDays,
         requiredTradingDays,
     ) = update_phase_logic(user, data, managerIndex, API_KEY)
@@ -315,6 +315,29 @@ def phase_helper(user, managerIndex, API_KEY):
     )
     if mt5_disabled:
         phaseMessage += f" | {disable_reason}"
+        
+    # =====================================================
+    # 🔹 Withdraw Profit Auto Update (Same as previous version)
+    # =====================================================
+    try:
+        totalProfit = data["profitNLoss"] if data["profitNLoss"] > 0 else Decimal("0.00")
+
+        withdraw_obj = Withdraw.objects.filter(user=user).order_by("-createdAt").first()
+        if withdraw_obj:
+            withdraw_obj.totalProfit = totalProfit
+            withdraw_obj.leftProfit = totalProfit - withdraw_obj.amount
+            withdraw_obj.updatedAt = timezone.now()
+            withdraw_obj.save(update_fields=["totalProfit", "leftProfit", "updatedAt"])  
+        else:
+            Withdraw.objects.create(
+                user=user,
+                amount=Decimal("0.00"),
+                totalProfit=totalProfit,
+                leftProfit=totalProfit,
+                status="pending",
+            )
+    except Exception as e:
+        print(f"[Withdraw Update Error] {e}")
 
     response = {
         "message": phaseMessage if newPhase > data["currentPhase"] else "Phase, type, and losses updated successfully",
@@ -328,7 +351,7 @@ def phase_helper(user, managerIndex, API_KEY):
         "overAllLoss": txn.overAllLoss,
         "dailyLoss": txn.dailyLoss,
         "accountType": user.accountType,
-        "passedTradingDays": passedTradingDays,
+        "tradingDays": tradingDays,
         "requiredTradingDays": requiredTradingDays,
         "leftTradingDays": leftTradingDays,
     }

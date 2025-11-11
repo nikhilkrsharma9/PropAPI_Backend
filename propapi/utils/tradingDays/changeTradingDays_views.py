@@ -6,7 +6,7 @@ API_KEY = settings.API_KEY
 
 class ChangeTradingDays(APIView):
     """
-    Update passedTradingDays and profitableTradingDaysRequired for a user.
+    Update tradingDays and profitableDays for a user.
     Returns before/after values for clarity.
     """
 
@@ -20,8 +20,8 @@ class ChangeTradingDays(APIView):
 
         managerIndex = request.data.get("managerIndex")
         userId = request.data.get("userId")
-        passedTradingDays = request.data.get("passedTradingDays")
-        profitableTradingDaysRequired = request.data.get("profitableTradingDaysRequired")
+        tradingDays = request.data.get("tradingDays")
+        profitableDays = request.data.get("profitableDays")
 
         if not all([managerIndex, userId]):
             return Response({
@@ -35,25 +35,25 @@ class ChangeTradingDays(APIView):
 
         # --- Store old values before update ---
         before = {
-            "passedTradingDays": user.passedTradingDays,
-            "profitableTradingDaysRequired": user.profitableTradingDaysRequired
+            "tradingDays": user.tradingDays,
+            "profitableDays": user.profitableDays
         }
 
         # --- Validate and prepare updates ---
         updates = {}
-        if passedTradingDays is not None:
+        if tradingDays is not None:
             try:
-                user.passedTradingDays = int(passedTradingDays)
-                updates["passedTradingDays"] = user.passedTradingDays
+                user.tradingDays = int(tradingDays)
+                updates["tradingDays"] = user.tradingDays
             except ValueError:
-                return Response({"error": "passedTradingDays must be an integer"}, status=400)
+                return Response({"error": "tradingDays must be an integer"}, status=400)
 
-        if profitableTradingDaysRequired is not None:
+        if profitableDays is not None:
             try:
-                user.profitableTradingDaysRequired = int(profitableTradingDaysRequired)
-                updates["profitableTradingDaysRequired"] = user.profitableTradingDaysRequired
+                user.profitableDays = int(profitableDays)
+                updates["profitableDays"] = user.profitableDays
             except ValueError:
-                return Response({"error": "profitableTradingDaysRequired must be an integer"}, status=400)
+                return Response({"error": "profitableDays must be an integer"}, status=400)
 
         if not updates:
             return Response({"error": "No valid fields provided to update"}, status=400)
@@ -63,8 +63,8 @@ class ChangeTradingDays(APIView):
 
         # --- Prepare response ---
         after = {
-            "passedTradingDays": user.passedTradingDays,
-            "profitableTradingDaysRequired": user.profitableTradingDaysRequired
+            "tradingDays": user.tradingDays,
+            "profitableDays": user.profitableDays
         }
 
         return Response({

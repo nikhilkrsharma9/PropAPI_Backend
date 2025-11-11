@@ -51,8 +51,8 @@ class CreateUserAccount(APIView):
                 "calculatedLoss": user.calculatedLoss,
                 "lastEquity": user.lastEquity,
                 "firstTrade": user.firstTrade,
-                "passedTradingDays": user.passedTradingDays,
-                "profitableTradingDaysRequired":user.profitableTradingDaysRequired,
+                "tradingDays": user.tradingDays,
+                "profitableDays":user.profitableDays,
                 "createdAt": user.createdAt.isoformat(),
                 "updatedAt": user.updatedAt.isoformat(),
                 "version": user.version

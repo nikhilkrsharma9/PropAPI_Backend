@@ -49,8 +49,8 @@ class User(models.Model):
     calculatedLoss = models.FloatField(default=0, db_index=True)
     lastEquity = models.FloatField(default=0, db_index=True)
     firstTrade = models.DateTimeField(blank=True, null=True, db_index=True)
-    passedTradingDays = models.IntegerField(default=0, db_index=True)
-    profitableTradingDaysRequired = models.IntegerField(default=0)  # ✅ new field
+    tradingDays = models.IntegerField(default=0, db_index=True)
+    profitableDays = models.IntegerField(default=0)  # ✅ new field
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
     version = models.IntegerField(default=0, db_index=True)
@@ -80,6 +80,8 @@ class Challenge(models.Model):
     leverage = models.IntegerField(blank=True, null=True, db_index=True)
     masterPassword = models.CharField(max_length=50, blank=True, null=True)
     investorPassword = models.CharField(max_length=50, blank=True, null=True)
+    tradingDays = models.IntegerField(default=0, db_index=True)
+    profitableDays = models.IntegerField(default=0, db_index=True)
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
     version = models.CharField(max_length=50, blank=True, null=True, db_index=True)
@@ -183,8 +185,8 @@ class TradingDays(models.Model):
     maxProfit = models.CharField(max_length=50, blank=True, null=True, default="0")
     dailyLoss = models.CharField(max_length=50, blank=True, null=True, default="0")
     overAllLoss = models.CharField(max_length=50, blank=True, null=True, default="0")
-    requiredTradingDays = models.CharField(max_length=50, blank=True, null=True, default="0")
-    profitableTradingDays = models.CharField(max_length=50, blank=True, null=True, default="0")
+    tradingDaysCount = models.CharField(max_length=50, blank=True, null=True, default="0")
+    profitableDaysCount = models.CharField(max_length=50, blank=True, null=True, default="0")
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
 
