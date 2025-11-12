@@ -14,7 +14,7 @@ class Manager(models.Model):
     synced_at = models.DateTimeField(auto_now=True, db_index=True)
 
     def __str__(self):
-        return f"{self.id}  -> {self.login} ({'Active' if self.is_working else 'Inactive'})"
+        return f"{self.id} -> {self.login} ({'Active' if self.is_working else 'Inactive'})"
 
     class Meta:
         ordering = ['id']
@@ -37,20 +37,14 @@ class User(models.Model):
     confirmPassword = models.CharField(max_length=100, blank=True, null=True)
     emailVerified = models.BooleanField(default=False, db_index=True)
     kycVerified = models.BooleanField(default=False, db_index=True)
-    mt5Account = models.CharField(max_length=50, unique=True, blank=True, null=True, db_index=True)
-    masterPassword = models.CharField(max_length=50, blank=True, null=True)
-    investorPassword = models.CharField(max_length=50, blank=True, null=True)
-    accountSize = models.CharField(max_length=50, blank=True, null=True, db_index=True)
-    accountType = models.CharField(max_length=50, blank=True, null=True, db_index=True)
-    phase = models.IntegerField(default=0, db_index=True)
-    deposit = models.CharField(max_length=50, blank=True, null=True, db_index=True)
+    # ⛔ Removed global MT5 & phase fields (per-challenge now)
     referalFromId = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     referralFromUserId = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     calculatedLoss = models.FloatField(default=0, db_index=True)
     lastEquity = models.FloatField(default=0, db_index=True)
     firstTrade = models.DateTimeField(blank=True, null=True, db_index=True)
     tradingDays = models.IntegerField(default=0, db_index=True)
-    profitableDays = models.IntegerField(default=0)  # ✅ new field
+    profitableDays = models.IntegerField(default=0)
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
     version = models.IntegerField(default=0, db_index=True)
@@ -59,7 +53,6 @@ class User(models.Model):
         indexes = [
             models.Index(fields=['firstName', 'lastName']),
             models.Index(fields=['email', 'phone']),
-            models.Index(fields=['mt5Account', 'accountType', 'phase']),
         ]
 
     def __str__(self):
@@ -69,10 +62,10 @@ class User(models.Model):
 # --- Challenge Model ---
 class Challenge(models.Model):
     userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='challenges', db_index=True)
-    mt5Account = models.CharField(max_length=50, blank=True, null=True, db_index=True)
+    mt5Account = models.CharField(max_length=50, unique=True, blank=True, null=True, db_index=True)
     demoOrLive = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
-    phase = models.CharField(max_length=50, blank=True, null=True, db_index=True)
+    phase = models.IntegerField(default=1, db_index=True)  # ✅ Now phase is per-challenge
     reason = models.CharField(max_length=255, blank=True, null=True, db_index=True)
     status = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     accountSize = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
@@ -90,6 +83,7 @@ class Challenge(models.Model):
         indexes = [
             models.Index(fields=['userId', 'status', 'createdAt']),
             models.Index(fields=['mt5Account', 'accountType']),
+            models.Index(fields=['phase', 'accountType']),
         ]
 
     def __str__(self):
@@ -102,7 +96,7 @@ class Deposit(models.Model):
     challengeId = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name='deposits', db_index=True)
     deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
     accountSize = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
-    managerIndex = models.IntegerField(blank=True,null=True, db_index=True)
+    managerIndex = models.IntegerField(blank=True, null=True, db_index=True)
     mt5Account = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     status = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     leverage = models.CharField(max_length=50, blank=True, null=True, db_index=True)
@@ -143,14 +137,17 @@ class Transactions(models.Model):
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
     demoOrLive = models.CharField(max_length=50, blank=True, null=True, db_index=True)
+
     def __str__(self):
         return f"{self.userId} - {self.mt5Account}"
 
+
 # --- AccountTypeLimits Model ---
 class AccountTypeLimits(models.Model):
-    ACCOUNT_CHOICES = [("Basic", "Basic"),("Silver", "Silver"),("Gold", "Gold")]
-    PHASE_CHOICES = [(1, "Phase 1"),(2, "Phase 2"),(3, "Phase 3")]
-    MODE_CHOICES = [("demo", "Demo"),("live", "Live")]
+    ACCOUNT_CHOICES = [("Basic", "Basic"), ("Silver", "Silver"), ("Gold", "Gold")]
+    PHASE_CHOICES = [(1, "Phase 1"), (2, "Phase 2"), (3, "Phase 3")]
+    MODE_CHOICES = [("demo", "Demo"), ("live", "Live")]
+
     accountType = models.CharField(max_length=20, choices=ACCOUNT_CHOICES, db_index=True)
     phase = models.IntegerField(default=None, choices=PHASE_CHOICES, db_index=True)
     demoOrLive = models.CharField(max_length=10, choices=MODE_CHOICES, default="demo", db_index=True)
@@ -158,11 +155,11 @@ class AccountTypeLimits(models.Model):
     overAllLossLimit = models.FloatField(null=True, blank=True, db_index=True)
     dailyLossLimit = models.FloatField(null=True, blank=True, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
+
     class Meta:
         unique_together = ("accountType", "phase", "demoOrLive")
-        indexes = [
-            models.Index(fields=["accountType", "phase", "demoOrLive"]),
-        ]
+        indexes = [models.Index(fields=["accountType", "phase", "demoOrLive"])]
+
     def __str__(self):
         return (
             f"{self.accountType} | Phase {self.phase} | {self.demoOrLive.title()} | "
@@ -196,26 +193,23 @@ class TradingDays(models.Model):
             models.Index(fields=['mt5Account', 'accountType']),
         ]
 
-# from django.db import models
-# from django.utils import timezone
-# from decimal import Decimal
-
-
-# models/withdraw.py
-
-# from django.db import models
-# from django.utils import timezone
-# from decimal import Decimal
 
 class Withdraw(models.Model):
-    user = models.ForeignKey('User', on_delete=models.CASCADE)
+    user = models.ForeignKey('User', on_delete=models.CASCADE, related_name="withdraws", db_index=True)
+    challengeId = models.ForeignKey('Challenge', on_delete=models.CASCADE, related_name="withdraws", db_index=True)
     amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
     totalProfit = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
     leftProfit = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
     status = models.CharField(max_length=20, default='pending')
     method = models.CharField(max_length=50, blank=True, null=True)
-    createdAt = models.DateTimeField(default=timezone.now)
+    createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return f"{self.user} | totalProfit={self.totalProfit} | leftProfit={self.leftProfit}"
+        return f"{self.user} | Challenge={self.challengeId_id} | totalProfit={self.totalProfit} | leftProfit={self.leftProfit}"
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['user', 'challengeId']),
+            models.Index(fields=['status']),
+        ]

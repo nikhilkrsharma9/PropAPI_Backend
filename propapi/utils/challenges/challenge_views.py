@@ -1,44 +1,46 @@
 from django.utils import timezone
-import uuid
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from ...models import *
 from ...serializers import ChallengeSerializer
 from django.shortcuts import get_object_or_404
 from django.conf import settings
+
 API_KEY = settings.API_KEY
 
 
 class AddChallenge(APIView):
     def post(self, request):
+        # --- API Key Validation ---
         XAPI_KEY = request.headers.get("x-api-key")
         if not XAPI_KEY:
-            return Response({"error":"missing x-api-key"},status=400)
-        if not XAPI_KEY==API_KEY:
-            return Response({"error":"invalid x-api-key"},status=400)
+            return Response({"error": "missing x-api-key"}, status=400)
+        if XAPI_KEY != API_KEY:
+            return Response({"error": "invalid x-api-key"}, status=400)
+
+        # --- Serializer Validation ---
         serializer = ChallengeSerializer(data=request.data)
         if serializer.is_valid():
             user_id = request.data.get('userId')
-            user = get_object_or_404(User, id=user_id) 
-            
-            # Save the challenge
+            user = get_object_or_404(User, id=user_id)
+
+            # --- Save the Challenge ---
             challenge = serializer.save(
                 userId=user,
-                status="Pending", 
+                status="Pending",
                 reason="Pending",
                 demoOrLive="demo",
+                phase=request.data.get("phase", 1),  # ✅ default phase = 1
                 createdAt=timezone.now(),
                 updatedAt=timezone.now(),
                 masterPassword=request.data.get('masterPassword', "000"),
                 investorPassword=request.data.get('investorPassword', "000")
             )
-            # update user.phase
-            user.phase=0
-            user.save(update_fields=["phase"])
-            # Prepare filtered response
+
+            # --- Prepare Response ---
             response_data = {
                 "userId": challenge.userId.id,
-                "challengeId":challenge.id,
+                "challengeId": challenge.id,
                 "mt5Account": challenge.mt5Account,
                 "demoOrLive": challenge.demoOrLive,
                 "deposit": challenge.deposit,
@@ -60,9 +62,9 @@ class AddChallenge(APIView):
                 "data": response_data
             }, status=201)
 
+        # --- Validation Error Response ---
         return Response({
             "msg": "Validation failed",
             "status": False,
             "errors": serializer.errors
         }, status=400)
-

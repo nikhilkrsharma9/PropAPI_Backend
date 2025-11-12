@@ -1,13 +1,12 @@
 from rest_framework import serializers
 from .models import *
 
-# serializer for User Model
+
+# --- User Serializer ---
 class UserSerializer(serializers.ModelSerializer):
-    # id = serializers.IntegerField(read_only=True)  # DB primary key
     class Meta:
         model = User
         fields = [
-            # Fields from create payload
             "id",
             "firstName",
             "lastName",
@@ -22,16 +21,9 @@ class UserSerializer(serializers.ModelSerializer):
             "countryCode",
             "password",
             "confirmPassword",
-            
-            # Fields from API response
             "emailVerified",
             "kycVerified",
-            "mt5Account",
-            "masterPassword",
-            "investorPassword",
-            "accountSize",
-            "phase",
-            "deposit",
+            # Removed mt5Account, passwords, accountSize, phase, deposit (now in Challenge)
             "referalFromId",
             "referralFromUserId",
             "calculatedLoss",
@@ -43,22 +35,49 @@ class UserSerializer(serializers.ModelSerializer):
             "updatedAt",
             "version",
         ]
-        
+
+
+# --- Manager Serializer ---
 class ManagerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Manager
         fields = '__all__'
-        
+
+
+# --- Challenge Serializer ---
 class ChallengeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Challenge
-        fields = '__all__'
-        
+        fields = [
+            "id",
+            "userId",
+            "mt5Account",
+            "demoOrLive",
+            "deposit",
+            "phase",
+            "reason",
+            "status",
+            "accountSize",
+            "accountType",
+            "leverage",
+            "masterPassword",
+            "investorPassword",
+            "tradingDays",
+            "profitableDays",
+            "createdAt",
+            "updatedAt",
+            "version",
+        ]
+
+
+# --- Deposit Serializer ---
 class DepositSerializer(serializers.ModelSerializer):
     class Meta:
         model = Deposit
         fields = '__all__'
-        
+
+
+# --- Transactions Serializer ---
 class TransactionsSerializer(serializers.ModelSerializer):
     class Meta:
         model = Transactions

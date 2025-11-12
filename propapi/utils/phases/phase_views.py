@@ -58,8 +58,8 @@ def _fetch_mt5_data_batch(managerIndex, API_KEY, accounts):
 # =====================================================
 # 2️⃣ PHASE UPGRADE HELPER
 # =====================================================
-def _handle_phase_upgrade(user, managerIndex, API_KEY, percent, currentPhase):
-    accountType = user.accountType or "Basic"
+def _handle_phase_upgrade(challenge, managerIndex, API_KEY, percent, currentPhase):
+    accountType = challenge.accountType or "Basic"
     accountType_normalized = accountType.strip().capitalize()
     limits_obj = AccountTypeLimits.objects.filter(
         accountType__iexact=accountType_normalized, phase=currentPhase
@@ -82,22 +82,23 @@ def _handle_phase_upgrade(user, managerIndex, API_KEY, percent, currentPhase):
     phaseMessage = "No phase upgrade"
     new_mt5_account, new_deposit_id = None, None
 
+    # ✅ Upgrade phase for challenge (not user)
     if maxProfit != Decimal("Infinity") and percent >= maxProfit and next_limits_obj:
         newPhase = currentPhase + 1
         phaseMessage = f"Phase upgraded to {newPhase} for reaching {maxProfit}% profit target."
         demoOrLive = (next_limits_obj.demoOrLive or demoOrLive).lower()
 
-        user.phase = newPhase
-        user.demoOrLive = demoOrLive
-        user.updatedAt = timezone.now()
-        user.save()
+        challenge.phase = newPhase
+        challenge.demoOrLive = demoOrLive
+        challenge.updatedAt = timezone.now()
+        challenge.save()
 
-        latest_deposit = Deposit.objects.filter(userId=user).order_by("-createdAt").first()
+        latest_deposit = Deposit.objects.filter(challengeId=challenge).order_by("-createdAt").first()
         if latest_deposit:
             deposit_data = {
                 "managerIndex": managerIndex,
-                "userId": user.id,
-                "challengeId": latest_deposit.challengeId.id if latest_deposit.challengeId else None,
+                "userId": challenge.userId.id,
+                "challengeId": challenge.id,
                 "deposit": latest_deposit.deposit,
                 "balance": latest_deposit.accountSize,
                 "status": "pending",
@@ -140,26 +141,52 @@ def _handle_phase_upgrade(user, managerIndex, API_KEY, percent, currentPhase):
 # =====================================================
 # 3️⃣ LOSS MONITOR + DISABLE
 # =====================================================
-def _monitor_and_disable_losses(user, managerIndex, API_KEY, txn, profitNLoss, unrealized, account_size,
+def _monitor_and_disable_losses(challenge, managerIndex, API_KEY, txn, profitNLoss, unrealized, account_size,
                                overAllLossLimit, dailyLossLimit):
     mt5_disabled = False
     disable_reason = ""
 
+    today = timezone.localdate()
+
+    # --- If new day, reset daily loss tracker
+    if txn.dailyLossDate != today:
+        txn.dailyLoss = "0.00"
+        txn.dailyLossDate = today
+        txn.save(update_fields=["dailyLoss", "dailyLossDate"])
+        print(f"[DailyLoss Reset] Challenge {challenge.id} | New trading day reset.")
+
     if profitNLoss < 0:
+        # --- Overall loss calculation (total)
         overAllLossPercent = (abs(profitNLoss / account_size) * 100).quantize(Decimal("0.01")) if account_size > 0 else Decimal("0.00")
-        dailyLossPercent = (abs(unrealized / account_size) * 100).quantize(Decimal("0.01")) if account_size > 0 else Decimal("0.00")
 
-        if dailyLossPercent > Decimal(txn.dailyLoss or "0"):
-            txn.dailyLoss = str(dailyLossPercent)
-        if overAllLossPercent > Decimal(txn.overAllLoss or "0"):
-            txn.overAllLoss = str(overAllLossPercent)
+        # --- Daily loss calculation (only for today)
+        # Find today's starting equity; fallback to account size if missing
+        start_equity_key = f"start_equity_{today}"
+        if not hasattr(challenge, start_equity_key):
+            # Save today's starting equity in challenge table (or cache)
+            setattr(challenge, start_equity_key, float(account_size + profitNLoss))
+            challenge.save(update_fields=[])
+            print(f"[DailyLoss Init] Challenge {challenge.id} | StartEquity={account_size + profitNLoss}")
 
+        # Calculate today's equity drop
+        start_equity = Decimal(str(getattr(challenge, start_equity_key, account_size)))
+        dailyLossPercent = (abs(((start_equity + profitNLoss) - start_equity) / account_size) * 100).quantize(Decimal("0.01"))
+        if dailyLossPercent < 0:
+            dailyLossPercent = Decimal("0.00")
+
+        # --- Save updates
+        txn.dailyLoss = str(dailyLossPercent)
+        txn.overAllLoss = str(overAllLossPercent)
+        txn.updatedAt = timezone.now()
+        txn.save(update_fields=["dailyLoss", "overAllLoss", "updatedAt"])
+
+        # --- Check loss limit breach
         over_limit_hit = overAllLossLimit != Decimal("Infinity") and overAllLossPercent >= overAllLossLimit
         daily_limit_hit = dailyLossLimit != Decimal("Infinity") and dailyLossPercent >= dailyLossLimit
 
         if over_limit_hit or daily_limit_hit:
             disable_url = f"{BASE_URL}/api/mt5/EnableProfileAccount"
-            params = {"Manager_Index": managerIndex, "MT5Account": user.mt5Account, "Status": 0}
+            params = {"Manager_Index": managerIndex, "MT5Account": challenge.mt5Account, "Status": 0}
             headers = {"x-api-key": API_KEY}
 
             try:
@@ -172,22 +199,14 @@ def _monitor_and_disable_losses(user, managerIndex, API_KEY, txn, profitNLoss, u
                     if daily_limit_hit:
                         disable_reason += f"daily loss {dailyLossPercent}%"
 
-                    user.mt5Account = None
-                    user.investorPassword = None
-                    user.masterPassword = None
-                    user.accountType = None
-                    user.phase = 0
-                    user.save()
-
-                    Challenge.objects.filter(userId=user).update(
-                        reason="Daily Loss Reached",
-                        status="Closed",
-                        updatedAt=timezone.now(),
-                    )
+                    challenge.status = "Closed"
+                    challenge.reason = disable_reason
+                    challenge.updatedAt = timezone.now()
+                    challenge.save(update_fields=["status", "reason", "updatedAt"])
 
                     txn.status = "Closed"
                     txn.updatedAt = timezone.now()
-                    txn.save()
+                    txn.save(update_fields=["status", "updatedAt"])
                 else:
                     disable_reason = f"MT5 disable API responded with {resp.status_code}"
             except Exception as e:
@@ -200,28 +219,28 @@ def _monitor_and_disable_losses(user, managerIndex, API_KEY, txn, profitNLoss, u
 # =====================================================
 # 4️⃣ MAIN PHASE HELPER
 # =====================================================
-def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
-    if not user:
-        return {"error": "User is required"}, 400
+def phase_helper(user, challenge, managerIndex, API_KEY, incoming_request=None):
+    if not user or not challenge:
+        return {"error": "User and Challenge are required"}, 400
     if managerIndex is None or API_KEY is None:
         return {"error": "managerIndex and x-api-key are required"}, 400
-    if not user.mt5Account:
-        return {"error": "User does not have any MT5 account yet"}, 404
+    if not challenge.mt5Account:
+        return {"error": "This challenge does not have any MT5 account yet"}, 404
 
-    mt5_data_map = _fetch_mt5_data_batch(managerIndex, API_KEY, [user.mt5Account])
-    if not mt5_data_map or int(user.mt5Account) not in mt5_data_map:
+    mt5_data_map = _fetch_mt5_data_batch(managerIndex, API_KEY, [challenge.mt5Account])
+    if not mt5_data_map or int(challenge.mt5Account) not in mt5_data_map:
         return {"error": "Invalid or empty response from MT5 server"}, 400
 
-    acc_info = mt5_data_map[int(user.mt5Account)]
-    account_size = Decimal(str(user.accountSize or 0))
+    acc_info = mt5_data_map[int(challenge.mt5Account)]
+    account_size = Decimal(str(challenge.accountSize or 0))
     equity = Decimal(str(acc_info.get("Equity", 0)))
     unrealized = Decimal(str(acc_info.get("UnRealizedPL", 0)))
     profitNLoss = equity - account_size
     percent = (profitNLoss / account_size * 100).quantize(Decimal("0.01")) if account_size > 0 else Decimal("0.00")
 
-    accountType = user.accountType or "Basic"
+    accountType = challenge.accountType or "Basic"
     accountType_normalized = accountType.strip().capitalize()
-    currentPhase = getattr(user, "phase", 1) or 1
+    currentPhase = int(challenge.phase or 1)
 
     limits_obj = AccountTypeLimits.objects.filter(
         accountType__iexact=accountType_normalized, phase=currentPhase
@@ -230,55 +249,69 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
     dailyLossLimit = Decimal(str(limits_obj.dailyLossLimit or 8)) if limits_obj else Decimal("8")
 
     newPhase, demoOrLive, phaseMessage, new_mt5_account, new_deposit_id = _handle_phase_upgrade(
-        user, managerIndex, API_KEY, percent, currentPhase
+        challenge, managerIndex, API_KEY, percent, currentPhase
     )
-
-    for ch in Challenge.objects.filter(userId=user, mt5Account=user.mt5Account):
-        ch.demoOrLive = demoOrLive
-        if newPhase > int(ch.phase or 0):
-            ch.phase = newPhase
-        ch.updatedAt = timezone.now()
-        ch.save()
 
     txn, _ = Transactions.objects.get_or_create(
         userId=user,
-        mt5Account=user.mt5Account,
+        challengeId=challenge,
+        mt5Account=challenge.mt5Account,
         defaults={"phase": newPhase, "demoOrLive": demoOrLive, "overAllLoss": "0.0", "dailyLoss": "0.0", "dailyLossDate": timezone.localdate()},
     )
     txn.phase = newPhase
     txn.demoOrLive = demoOrLive
-    txn.accountType = user.accountType
-    txn.deposit = user.deposit
-    txn.accountSize = user.accountSize
+    txn.accountType = challenge.accountType
+    txn.deposit = challenge.deposit
+    txn.accountSize = challenge.accountSize
     txn.save()
 
     mt5_disabled, disable_reason = _monitor_and_disable_losses(
-        user, managerIndex, API_KEY, txn, profitNLoss, unrealized, account_size, overAllLossLimit, dailyLossLimit
+        challenge, managerIndex, API_KEY, txn, profitNLoss, unrealized, account_size, overAllLossLimit, dailyLossLimit
     )
     if mt5_disabled:
         phaseMessage += f" | {disable_reason}"
 
     # =====================================================
-    # 🔹 Withdraw Profit Auto Update
+    # 🔹 Withdraw Profit Auto Update (per User + Challenge)
     # =====================================================
     try:
         totalProfit = profitNLoss if profitNLoss > 0 else Decimal('0.00')
-        withdraw_obj = Withdraw.objects.filter(user=user).order_by('-createdAt').first()
+
+        # ✅ Scoped to both user and challenge
+        withdraw_obj = Withdraw.objects.filter(user=user, challengeId=challenge).order_by('-createdAt').first()
+
         if withdraw_obj:
-            withdraw_obj.totalProfit = totalProfit
-            withdraw_obj.leftProfit = totalProfit - withdraw_obj.amount
+            previous_total = withdraw_obj.totalProfit
+            previous_left = withdraw_obj.leftProfit
+
+            new_total = totalProfit
+            new_left = max(new_total - withdraw_obj.amount, Decimal('0.00'))
+
+            withdraw_obj.totalProfit = new_total
+            withdraw_obj.leftProfit = new_left
             withdraw_obj.updatedAt = timezone.now()
-            withdraw_obj.save()
+            withdraw_obj.save(update_fields=["totalProfit", "leftProfit", "updatedAt"])
+
+            print(
+                f"[Withdraw Sync] User={user.id} | Challenge={challenge.id} | "
+                f"PrevTotal={previous_total}→{new_total} | PrevLeft={previous_left}→{new_left}"
+            )
+
         else:
             Withdraw.objects.create(
                 user=user,
+                challengeId=challenge,
                 amount=Decimal('0.00'),
                 totalProfit=totalProfit,
                 leftProfit=totalProfit,
                 status='pending',
+                createdAt=timezone.now(),
             )
+            print(f"[Withdraw Init] User={user.id} | Challenge={challenge.id} | Profit={totalProfit}")
+
     except Exception as e:
-        print(f"[Withdraw Update Error] {e}")
+        print(f"[Withdraw Update Error] User={user.id} | Challenge={challenge.id} | {e}")
+
 
     # =====================================================
     # Response
@@ -286,7 +319,8 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
     response_payload = {
         "message": phaseMessage if newPhase > currentPhase else "Phase, type, and losses updated successfully",
         "userId": user.id,
-        "mt5Account": user.mt5Account,
+        "challengeId": challenge.id,
+        "mt5Account": challenge.mt5Account,
         "profitNLoss %": f"{percent} %",
         "phase": newPhase,
         "profitNLoss": str(profitNLoss),
@@ -294,7 +328,7 @@ def phase_helper(user, managerIndex, API_KEY, incoming_request=None):
         "demoOrLive": demoOrLive,
         "overAllLoss": txn.overAllLoss,
         "dailyLoss": txn.dailyLoss,
-        "accountType": user.accountType,
+        "accountType": challenge.accountType,
     }
     if new_mt5_account:
         response_payload["newMT5Account"] = new_mt5_account
@@ -311,18 +345,25 @@ class PhaseUpdate(APIView):
     def post(self, request):
         XAPI_KEY = request.headers.get("x-api-key")
         if not XAPI_KEY:
-            return Response({"error":"missing x-api-key"},status=400)
-        if not XAPI_KEY==API_KEY:
-            return Response({"error":"invalid x-api-key"},status=400)
-        
+            return Response({"error": "missing x-api-key"}, status=400)
+        if not XAPI_KEY == API_KEY:
+            return Response({"error": "invalid x-api-key"}, status=400)
+
         userId = request.data.get("userId")
+        challengeId = request.data.get("challengeId")
         managerIndex = request.data.get("managerIndex")
-        if not userId or managerIndex is None or API_KEY is None:
-            return Response({"error": "userId, managerIndex, and x-api-key required"}, status=400)
+
+        if not userId or not challengeId or managerIndex is None or API_KEY is None:
+            return Response({"error": "userId, challengeId, managerIndex, and x-api-key required"}, status=400)
         try:
             user = User.objects.get(id=userId)
         except User.DoesNotExist:
             return Response({"error": "User not found"}, status=404)
 
-        payload, status = phase_helper(user, managerIndex, API_KEY, incoming_request=request)
-        return Response(payload, status=status)
+        try:
+            challenge = Challenge.objects.get(id=challengeId, userId=user)
+        except Challenge.DoesNotExist:
+            return Response({"error": "Challenge not found for this user"}, status=404)
+
+        payload, status_code = phase_helper(user, challenge, managerIndex, API_KEY, incoming_request=request)
+        return Response(payload, status=status_code)
