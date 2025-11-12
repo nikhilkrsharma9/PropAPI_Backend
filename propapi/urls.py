@@ -22,6 +22,7 @@ from .utils.Certificates.phaseCertificate_views import *
 from .utils.Certificates.payoutCertificate_views import *
 from .utils.withdraw.Withdraw import *
 from .utils.Trades.closeTrades import *
+from .utils.Trades.openTrades import *
 
 
 urlpatterns = [
@@ -46,6 +47,7 @@ urlpatterns = [
     path("prop/PayoutCertificate/",PayoutCertificatePDF.as_view(),name = "prop/PayoutCertificate"),
     path("prop/WithdrawProfit/",WithdrawProfit.as_view(),name="prop/WithdrawProfit"),
     path("prop/CloseTrades/",CloseTrades.as_view(),name="prop/CloseTrades"),
+    path("prop/OpenTrades/",OpenTrades.as_view(),name="prop/OpenTrades"),
     
 ]
  
