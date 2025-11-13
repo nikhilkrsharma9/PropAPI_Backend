@@ -271,46 +271,52 @@ def phase_helper(user, challenge, managerIndex, API_KEY, incoming_request=None):
     if mt5_disabled:
         phaseMessage += f" | {disable_reason}"
 
-    # =====================================================
-    # 🔹 Withdraw Profit Auto Update (per User + Challenge)
+        # =====================================================
+    # 🔹 Withdraw Profit Auto Update (only if LIVE)
     # =====================================================
     try:
         totalProfit = profitNLoss if profitNLoss > 0 else Decimal('0.00')
 
-        # ✅ Scoped to both user and challenge
-        withdraw_obj = Withdraw.objects.filter(user=user, challengeId=challenge).order_by('-createdAt').first()
+        # ✅ Only update withdraw table for LIVE accounts
+        if challenge.demoOrLive.lower() == "live":
+            # ✅ Scoped to both user and challenge
+            withdraw_obj = Withdraw.objects.filter(user=user, challengeId=challenge).order_by('-createdAt').first()
 
-        if withdraw_obj:
-            previous_total = withdraw_obj.totalProfit
-            previous_left = withdraw_obj.leftProfit
+            if withdraw_obj:
+                previous_total = withdraw_obj.totalProfit
+                previous_left = withdraw_obj.leftProfit
 
-            new_total = totalProfit
-            new_left = max(new_total - withdraw_obj.amount, Decimal('0.00'))
+                new_total = totalProfit
+                new_left = max(new_total - withdraw_obj.amount, Decimal('0.00'))
 
-            withdraw_obj.totalProfit = new_total
-            withdraw_obj.leftProfit = new_left
-            withdraw_obj.updatedAt = timezone.now()
-            withdraw_obj.save(update_fields=["totalProfit", "leftProfit", "updatedAt"])
+                withdraw_obj.totalProfit = new_total
+                withdraw_obj.leftProfit = new_left
+                withdraw_obj.updatedAt = timezone.now()
+                withdraw_obj.save(update_fields=["totalProfit", "leftProfit", "updatedAt"])
 
-            print(
-                f"[Withdraw Sync] User={user.id} | Challenge={challenge.id} | "
-                f"PrevTotal={previous_total}→{new_total} | PrevLeft={previous_left}→{new_left}"
-            )
+                print(
+                    f"[Withdraw Sync] LIVE User={user.id} | Challenge={challenge.id} | "
+                    f"PrevTotal={previous_total}→{new_total} | PrevLeft={previous_left}→{new_left}"
+                )
+
+            else:
+                Withdraw.objects.create(
+                    user=user,
+                    challengeId=challenge,
+                    amount=Decimal('0.00'),
+                    totalProfit=totalProfit,
+                    leftProfit=totalProfit,
+                    status='pending',
+                    createdAt=timezone.now(),
+                )
+                print(f"[Withdraw Init] LIVE User={user.id} | Challenge={challenge.id} | Profit={totalProfit}")
 
         else:
-            Withdraw.objects.create(
-                user=user,
-                challengeId=challenge,
-                amount=Decimal('0.00'),
-                totalProfit=totalProfit,
-                leftProfit=totalProfit,
-                status='pending',
-                createdAt=timezone.now(),
-            )
-            print(f"[Withdraw Init] User={user.id} | Challenge={challenge.id} | Profit={totalProfit}")
+            print(f"[Withdraw Skipped] DEMO Challenge {challenge.id} (User {user.id}) | demoOrLive={challenge.demoOrLive}")
 
     except Exception as e:
         print(f"[Withdraw Update Error] User={user.id} | Challenge={challenge.id} | {e}")
+
 
 
     # =====================================================

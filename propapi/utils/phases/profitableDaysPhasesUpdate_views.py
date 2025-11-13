@@ -622,43 +622,56 @@ def process_challenge_phase(user, challenge, managerIndex, API_KEY):
     if mt5_disabled:
         phaseMessage = (phaseMessage + " | " if phaseMessage else "") + disable_reason
 
-    # 12) Withdraw auto update (per User + Challenge) - multi-challenge compatible
+    # 12) Withdraw auto update (ONLY FOR LIVE CHALLENGES)
     try:
-        totalProfit = profitNLoss if profitNLoss > 0 else Decimal("0.00")
+        if (challenge.demoOrLive or "").lower() == "live":
 
-        # ✅ Filter by both user and challenge
-        withdraw_obj = Withdraw.objects.filter(user=user, challengeId=challenge).order_by('-createdAt').first()
+            totalProfit = profitNLoss if profitNLoss > 0 else Decimal("0.00")
 
-        if withdraw_obj:
-            previous_total = withdraw_obj.totalProfit
-            previous_left = withdraw_obj.leftProfit
+            # Filter by both user and challenge
+            withdraw_obj = Withdraw.objects.filter(user=user, challengeId=challenge).order_by('-createdAt').first()
 
-            new_total = totalProfit
-            new_left = max(new_total - withdraw_obj.amount, Decimal("0.00"))
+            if withdraw_obj:
+                previous_total = withdraw_obj.totalProfit
+                previous_left = withdraw_obj.leftProfit
 
-            withdraw_obj.totalProfit = new_total
-            withdraw_obj.leftProfit = new_left
-            withdraw_obj.updatedAt = timezone.now()
-            withdraw_obj.save(update_fields=["totalProfit", "leftProfit", "updatedAt"])
+                new_total = totalProfit
+                new_left = max(new_total - withdraw_obj.amount, Decimal("0.00"))
 
-            logger.debug(
-                f"[Withdraw Sync] User={user.id} | Challenge={challenge.id} | "
-                f"PrevTotal={previous_total}→{new_total} | PrevLeft={previous_left}→{new_left}"
-            )
+                withdraw_obj.totalProfit = new_total
+                withdraw_obj.leftProfit = new_left
+                withdraw_obj.updatedAt = timezone.now()
+                withdraw_obj.save(update_fields=["totalProfit", "leftProfit", "updatedAt"])
+
+                logger.debug(
+                    f"[Withdraw Sync LIVE] User={user.id} | Challenge={challenge.id} | "
+                    f"PrevTotal={previous_total}→{new_total} | PrevLeft={previous_left}→{new_left}"
+                )
+
+            else:
+                Withdraw.objects.create(
+                    user=user,
+                    challengeId=challenge,
+                    amount=Decimal("0.00"),
+                    totalProfit=totalProfit,
+                    leftProfit=totalProfit,
+                    status="pending",
+                    createdAt=timezone.now(),
+                )
+                logger.debug(
+                    f"[Withdraw Init LIVE] User={user.id} | Challenge={challenge.id} | Profit={totalProfit}"
+                )
+
         else:
-            Withdraw.objects.create(
-                user=user,
-                challengeId=challenge,
-                amount=Decimal("0.00"),
-                totalProfit=totalProfit,
-                leftProfit=totalProfit,
-                status="pending",
-                createdAt=timezone.now(),
+            logger.debug(
+                f"[Withdraw Skipped] DEMO Challenge {challenge.id} (User {user.id}) demoOrLive={challenge.demoOrLive}"
             )
-            logger.debug(f"[Withdraw Init] User={user.id} | Challenge={challenge.id} | Profit={totalProfit}")
 
     except Exception as e:
-        logger.exception(f"Withdraw update failed: User={user.id} | Challenge={challenge.id} | {e}")
+        logger.exception(
+            f"Withdraw update failed (User={user.id} | Challenge={challenge.id}): {e}"
+        )
+
 
 
     # 13) Build final response (include both required targets and achieved counts)
