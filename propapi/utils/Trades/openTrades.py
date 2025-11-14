@@ -13,62 +13,79 @@ API_KEY = settings.API_KEY
 class OpenTrades(APIView):
     """
     Fetch open trades for all MT5 accounts of a specific challenge.
-    Returns the response directly from the external MT5 gateway.
     """
 
     def post(self, request):
-        # ✅ Validate internal API key
+        # Validate internal API key
         XAPI_KEY = request.headers.get("x-api-key")
         if not XAPI_KEY:
             return Response({"error": "missing x-api-key"}, status=400)
         if XAPI_KEY != API_KEY:
             return Response({"error": "invalid x-api-key"}, status=400)
 
+        # Request inputs
         userId = request.data.get("userId")
         challengeId = request.data.get("challengeId")
         managerIndex = request.data.get("managerIndex")
 
         if not userId or not challengeId or managerIndex is None:
             return Response(
-                {"error": "userId, challengeId, and managerIndex required"}, status=400
+                {"error": "userId, challengeId, and managerIndex required"},
+                status=400
             )
 
-        # ✅ Get User
+        # Get user
         try:
             user = User.objects.get(id=userId)
         except User.DoesNotExist:
             return Response({"error": "User not found"}, status=404)
 
-        # ✅ Get Challenge
+        # Get challenge
         try:
             challenge = Challenge.objects.get(id=challengeId, userId=user)
         except Challenge.DoesNotExist:
-            return Response(
-                {"error": "Challenge not found for this user"}, status=404
-            )
+            return Response({"error": "Challenge not found for this user"}, status=404)
 
-        # ✅ Get MT5 accounts from Transactions
+        # Fetch MT5 accounts from DB
         transactions = Transactions.objects.filter(
             userId=user,
             challengeId=challenge,
             mt5Account__isnull=False
         ).exclude(mt5Account="").values_list("mt5Account", flat=True).distinct()
 
-        mt5_accounts = [int(acc) for acc in transactions if acc.isdigit()]
-        if not mt5_accounts:
-            return Response({"message": "No MT5 accounts found for this challenge."}, status=200)
+        # CLEAN ACCOUNT LIST
+        mt5_accounts = []
+        for acc in transactions:
+            try:
+                acc_str = str(acc).strip()
+                acc_int = int(acc_str)
 
-        # ✅ Time Range (optional — in case MT5 API uses it)
-        start_time = challenge.createdAt.strftime("%Y-%m-%d %H:%M:%S")
+                # Accept only valid MT5 ranges (same rules as CloseTrades)
+                if 10000 <= acc_int <= 9999999999:
+                    mt5_accounts.append(acc_int)
+                else:
+                    print("❌ Ignored invalid MT5 account (range):", acc)
+            except:
+                print("❌ Ignored invalid MT5 account (format):", acc)
+
+        if not mt5_accounts:
+            return Response({"message": "No valid MT5 accounts found."}, status=200)
+
+        # Time range (optional for open trades)
+        start_time = "2024-01-01 00:00:00"
         end_time = timezone.now().strftime("%Y-%m-%d %H:%M:%S")
 
-        # ✅ Payload — match external API exactly
+        # Correct payload for OPEN TRADES API
         payload = {
             "Manager_Index": str(managerIndex),
-            "accounts": mt5_accounts,
+            "accounts": mt5_accounts,      # IMPORTANT: 'accounts' for open trades
             "StartTime": start_time,
             "EndTime": end_time
         }
+
+        print("\n===== DEBUG PAYLOAD (OPEN TRADES) =====")
+        print(payload)
+        print("========================================\n")
 
         headers = {
             "Content-Type": "application/json",
@@ -77,13 +94,12 @@ class OpenTrades(APIView):
 
         url = f"{BASE_URL}/api/mt5/GetOpenTradeByAccounts"
 
-        # ✅ Call External API
+        # Call external API
         try:
             resp = requests.post(url, json=payload, headers=headers, timeout=25)
-            resp.raise_for_status()
-            trades_data = resp.json()
-        except requests.exceptions.RequestException as e:
-            return Response({"error": f"External API call failed: {str(e)}"}, status=500)
+            print("External Response:", resp.text)
 
-        # ✅ Return the raw external response
-        return Response(trades_data, status=200)
+            resp.raise_for_status()
+            return Response(resp.json(), status=200)
+        except Exception as e:
+            return Response({"error": f"External API call failed: {str(e)}"}, status=500)
