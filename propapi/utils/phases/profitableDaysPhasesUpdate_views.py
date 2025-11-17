@@ -341,55 +341,61 @@ def update_trading_day_for_challenge(user, challenge, mt5Account, profitNLoss):
         td.profitableDaysCount = str(total_profitable_days)
         td.updatedAt = timezone.now()
         td.save(update_fields=["tradingDaysCount", "profitableDaysCount", "updatedAt"])
-
-
-
         # =====================================================================
-        # ⭐⭐⭐ ADDED: CONSISTENCY LOGIC (DO NOT MODIFY ANYTHING ABOVE) ⭐⭐⭐
+        # ⭐⭐⭐ FIXED: CONSISTENCY LOGIC (PERCENTAGE BASED, LIVE ONLY) ⭐⭐⭐
         # =====================================================================
-
         try:
-            profit = float(profitNLoss)
-            min_range = float(getattr(challenge, "consistencyMinRange", 0))
-            max_range = float(getattr(challenge, "consistencyMaxRange", 0))
+            # Only apply for LIVE accounts and only if enabled
+            if challenge.demoOrLive.lower() == "live" and challenge.consistencyRequired:
 
-            is_consistent = True
+                profit = float(profitNLoss)
+                account_size_val = float(challenge.accountSize or 0)
 
-            # Profit must be positive
-            if profit <= 0:
-                is_consistent = False
+                # Avoid divide-by-zero
+                if account_size_val > 0:
+                    profitPct = (profit / account_size_val * 100) if profit > 0 else 0
+                else:
+                    profitPct = 0
 
-            # Min range rule
-            if min_range > 0 and profit < min_range:
-                is_consistent = False
+                min_range = float(getattr(challenge, "consistencyMinRange", 0))
+                max_range = float(getattr(challenge, "consistencyMaxRange", 0))
 
-            # Max range rule
-            if max_range > 0 and profit > max_range:
-                is_consistent = False
+                is_consistent = True
 
-            # Get previous day count
-            last_day = TradingDays.objects.filter(
-                challengeId=challenge
-            ).exclude(id=td.id).order_by("-date").first()
+                # Profit must be positive
+                if profit <= 0:
+                    is_consistent = False
 
-            previous_count = int(last_day.consistencyDaysCount or 0) if last_day else 0
+                # Min max range based on PERCENTAGE
+                if min_range > 0 and profitPct < min_range:
+                    is_consistent = False
 
-            # NEW COUNT
-            if is_consistent:
-                new_count = previous_count + 1
-            else:
-                new_count = previous_count
+                if max_range > 0 and profitPct > max_range:
+                    is_consistent = False
 
-                # If inconsistency happens → permanently break (only if required)
-                if challenge.consistencyRequired:
+                # Get yesterday's count
+                last_day = TradingDays.objects.filter(
+                    challengeId=challenge
+                ).exclude(id=td.id).order_by("-date").first()
+
+                previous_count = int(last_day.consistencyDaysCount or 0) if last_day else 0
+
+                # New count
+                if is_consistent:
+                    new_count = previous_count + 1
+                else:
+                    new_count = previous_count
+
+                    # If inconsistency occurs → permanently break
                     challenge.consistencyBroken = True
                     challenge.save(update_fields=["consistencyBroken"])
 
-            td.consistencyDaysCount = str(new_count)
-            td.save(update_fields=["consistencyDaysCount"])
+                td.consistencyDaysCount = str(new_count)
+                td.save(update_fields=["consistencyDaysCount"])
 
         except Exception as e:
             logger.exception("Consistency update failed: %s", e)
+
 
         # =====================================================================
         return td
@@ -503,7 +509,7 @@ def monitor_and_disable_losses_for_challenge(challenge, txn, managerIndex, API_K
     try:
         dailyLossPercent = (
             (abs(profitNLoss) / account_size_decimal * 100).quantize(Decimal("0.01"))
-            if profitNLoss < 0 else Decimal("0.00")
+            if pro < 0 else Decimal("0.00")
         )
     except Exception:
         dailyLossPercent = Decimal("0.00")

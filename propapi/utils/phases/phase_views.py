@@ -318,6 +318,78 @@ def phase_helper(user, challenge, managerIndex, API_KEY, incoming_request=None):
         print(f"[Withdraw Update Error] User={user.id} | Challenge={challenge.id} | {e}")
 
 
+    # =====================================================
+    # ⭐ CONSISTENCY LOGIC (LIVE ONLY, PERCENTAGE-BASED)
+    # =====================================================
+    try:
+        if challenge.demoOrLive.lower() == "live" and getattr(challenge, "consistencyRequired", False):
+
+            account_size_val = float(challenge.accountSize or 0)
+
+            # avoid divide by zero
+            if account_size_val > 0:
+                profit_val = float(profitNLoss)
+
+                # ✔ convert to percentage
+                profit_pct = (profit_val / account_size_val * 100) if profit_val > 0 else 0
+
+                min_range = float(getattr(challenge, "consistencyMinRange", 0))  # in %
+                max_range = float(getattr(challenge, "consistencyMaxRange", 0))  # in %
+
+                is_consistent = True
+
+                # Profit must be positive
+                if profit_val <= 0:
+                    is_consistent = False
+
+                # Min range (%)
+                if min_range > 0 and profit_pct < min_range:
+                    is_consistent = False
+
+                # Max range (%)
+                if max_range > 0 and profit_pct > max_range:
+                    is_consistent = False
+
+                # Fetch TradingDays
+                from ...models import TradingDays
+                today = timezone.localdate()
+
+                td, _ = TradingDays.objects.get_or_create(
+                    userId=user,
+                    challengeId=challenge,
+                    mt5Account=str(challenge.mt5Account),
+                    date=today,
+                    defaults={
+                        "profitNLoss": str(profitNLoss),
+                        "consistencyDaysCount": "0",
+                    }
+                )
+
+                # Previous day record
+                prev_day = TradingDays.objects.filter(
+                    challengeId=challenge,
+                    userId=user,
+                    mt5Account=str(challenge.mt5Account)
+                ).exclude(id=td.id).order_by("-date").first()
+
+                previous_count = int(prev_day.consistencyDaysCount) if prev_day else 0
+
+                # NEW COUNT
+                if is_consistent:
+                    new_count = previous_count + 1
+                else:
+                    new_count = previous_count
+
+                    # ❌ If required and inconsistent → permanently break
+                    if challenge.consistencyRequired:
+                        challenge.consistencyBroken = True
+                        challenge.save(update_fields=["consistencyBroken"])
+
+                td.consistencyDaysCount = str(new_count)
+                td.save(update_fields=["consistencyDaysCount"])
+
+    except Exception as e:
+        print(f"[Consistency Error] Challenge {challenge.id} | {e}")
 
     # =====================================================
     # Response

@@ -79,6 +79,13 @@ def fetch_mt5_and_calculate(user, challenge, managerIndex, API_KEY):
 # TradingDays update per challenge (ensure today's row is present & updated)
 # ------------------------------------------------------------------------
 def update_trading_day_for_challenge(user, challenge, mt5Account, profitNLoss):
+    """
+    Updates or creates today's TradingDays row.
+    Also handles:
+    - tradingDaysCount
+    - profitableDaysCount
+    - consistencyDaysCount (percentage-based)
+    """
     try:
         today = timezone.localdate()
         td, created = TradingDays.objects.get_or_create(
@@ -91,21 +98,23 @@ def update_trading_day_for_challenge(user, challenge, mt5Account, profitNLoss):
                 "accountSize": str(challenge.accountSize or ""),
                 "deposit": str(challenge.deposit or ""),
                 "profitNLoss": str(profitNLoss),
-                "maxProfit": str(0),
-                "dailyLoss": str(0),
-                "overAllLoss": str(0),
+                "maxProfit": "0",
+                "dailyLoss": "0",
+                "overAllLoss": "0",
                 "tradingDaysCount": "0",
                 "profitableDaysCount": "0",
+                "consistencyDaysCount": "0",
                 "createdAt": timezone.now(),
                 "updatedAt": timezone.now(),
             },
         )
-        # always update profitNLoss for today with latest snapshot
+
+        # Update today's P/L snapshot
         td.profitNLoss = str(profitNLoss)
         td.updatedAt = timezone.now()
         td.save(update_fields=["profitNLoss", "updatedAt"])
 
-        # recount totals for this challenge (these are stored on each day's row but we recalc)
+        # Recalculate trading + profitable days
         total_trading_days = TradingDays.objects.filter(
             challengeId=challenge
         ).exclude(profitNLoss__in=["0", "0.0", "", None]).count()
@@ -117,10 +126,67 @@ def update_trading_day_for_challenge(user, challenge, mt5Account, profitNLoss):
 
         td.tradingDaysCount = str(total_trading_days)
         td.profitableDaysCount = str(total_profitable_days)
-        td.updatedAt = timezone.now()
-        td.save(update_fields=["tradingDaysCount", "profitableDaysCount", "updatedAt"])
+        td.save(update_fields=["tradingDaysCount", "profitableDaysCount"])
+
+        # =========================================================
+        # ⭐ CONSISTENCY LOGIC — LIVE ONLY ⭐
+        # =========================================================
+        if challenge.demoOrLive.lower() == "live" and challenge.consistencyRequired:
+
+            account_size_val = float(challenge.accountSize or 0)
+            profit_val = float(profitNLoss)
+
+            # avoid divide by zero
+            if account_size_val > 0:
+                # Convert P/L to percentage
+                profit_pct = (profit_val / account_size_val * 100) if profit_val > 0 else 0
+
+                min_range = float(getattr(challenge, "consistencyMinRange", 0))
+                max_range = float(getattr(challenge, "consistencyMaxRange", 0))
+
+                is_consistent = True
+
+                # Must be positive
+                if profit_val <= 0:
+                    is_consistent = False
+
+                # Minimum % rule
+                if min_range > 0 and profit_pct < min_range:
+                    is_consistent = False
+
+                # Maximum % rule
+                if max_range > 0 and profit_pct > max_range:
+                    is_consistent = False
+
+                # Get previous day record
+                last_day = TradingDays.objects.filter(
+                    userId=user,
+                    challengeId=challenge,
+                    mt5Account=str(mt5Account)
+                ).exclude(id=td.id).order_by("-date").first()
+
+                previous_count = 0
+                if last_day and last_day.consistencyDaysCount:
+                    previous_count = int(last_day.consistencyDaysCount)
+
+                # Decide new count
+                if is_consistent:
+                    new_count = previous_count + 1
+                else:
+                    new_count = previous_count
+
+                    # If consistency is required and today is inconsistent → permanently break
+                    if challenge.consistencyRequired:
+                        challenge.consistencyBroken = True
+                        challenge.save(update_fields=["consistencyBroken"])
+
+                td.consistencyDaysCount = str(new_count)
+                td.save(update_fields=["consistencyDaysCount"])
+
+        # =========================================================
 
         return td
+
     except Exception as e:
         logger.exception("update_trading_day_for_challenge error: %s", e)
         return None
