@@ -509,7 +509,7 @@ def monitor_and_disable_losses_for_challenge(challenge, txn, managerIndex, API_K
     try:
         dailyLossPercent = (
             (abs(profitNLoss) / account_size_decimal * 100).quantize(Decimal("0.01"))
-            if pro < 0 else Decimal("0.00")
+            if profitNLoss < 0 else Decimal("0.00")
         )
     except Exception:
         dailyLossPercent = Decimal("0.00")
