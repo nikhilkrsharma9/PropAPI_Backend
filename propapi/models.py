@@ -78,6 +78,15 @@ class Challenge(models.Model):
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
     version = models.CharField(max_length=50, blank=True, null=True, db_index=True)
+    # consistency
+    consistencyRequired = models.BooleanField(default=False, db_index=True)
+    consistencyBroken = models.BooleanField(default=False)
+    # How many consistent days user must achieve
+    consistencyDays = models.IntegerField(default=0, db_index=True)
+    # Minimum profit allowed per consistent day (0 = disabled)
+    consistencyMinRange = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    # Maximum profit allowed per consistent day (0 = disabled)
+    consistencyMaxRange = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
     class Meta:
         indexes = [
@@ -137,6 +146,7 @@ class Transactions(models.Model):
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
     demoOrLive = models.CharField(max_length=50, blank=True, null=True, db_index=True)
+    
 
     def __str__(self):
         return f"{self.userId} - {self.mt5Account}"
@@ -186,6 +196,8 @@ class TradingDays(models.Model):
     profitableDaysCount = models.CharField(max_length=50, blank=True, null=True, default="0")
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
+    #consistency
+    consistencyDaysCount = models.CharField(max_length=50, blank=True, null=True, default="0")
 
     class Meta:
         indexes = [

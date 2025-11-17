@@ -4,14 +4,14 @@ from rest_framework import status
 from django.db.models import Prefetch
 from django.conf import settings
 from ...models import User, Challenge, Deposit
-from django.conf import settings
-API_KEY=settings.API_KEY
 
-# ---- Serialize User ----
+API_KEY = settings.API_KEY
+
+
+# -------------------------------------
+# Serialize User (ONLY real user fields)
+# -------------------------------------
 def getUser(user):
-    # Get one (latest) deposit for this user
-    deposit = user.deposits.order_by("-createdAt").first()
-
     return {
         "userId": user.id,
         "firstName": user.firstName,
@@ -23,61 +23,79 @@ def getUser(user):
         "city": user.city,
         "zipCode": user.zipCode,
         "address": user.address,
-        "password": user.password,
         "emailVerified": user.emailVerified,
         "kycVerified": user.kycVerified,
-        "phase": user.phase,
-        "mt5Account": user.mt5Account,
-        "masterPassword": user.masterPassword,
-        "investorPassword": user.investorPassword,
-        "accountType": user.accountType,
-        "accountSize": user.accountSize,
-        "deposit": user.deposit,
-        "referralFromUserId": user.referralFromUserId, 
-        "calculatedLoss": user.calculatedLoss,
-        "lastEquity": user.lastEquity,
-        "firstTrade": user.firstTrade,
-        "passedTradingDays": user.passedTradingDays,
-        "profitableTradingDaysRequired": user.profitableTradingDaysRequired,
+        "referralFromUserId": user.referralFromUserId,
         "createdAt": user.createdAt,
-
-        # ✅ Merge deposit info directly
-        "groupName": deposit.groupName if deposit else None,
-        "managerIndex": deposit.managerIndex if deposit else None,
-        "leverage": deposit.leverage if deposit else None,
+        "updatedAt": user.updatedAt,
     }
-    
-# ---- Serialize Challenge ----
+
+
+# -------------------------------------
+# Serialize a Challenge (NEW MODEL FORMAT)
+# -------------------------------------
 def getChallenge(challenge):
+    # latest deposit for this challenge
+    deposit = challenge.deposits.order_by("-createdAt").first()
+
     return {
         "challengeId": challenge.id,
+        "userId": challenge.userId.id,
+        "user": getUser(challenge.userId),
+
+        # MT5 & account information (moved from user → challenge)
         "mt5Account": challenge.mt5Account,
         "demoOrLive": challenge.demoOrLive,
-        "deposit": challenge.deposit,
-        "phase": challenge.phase,
-        "status": challenge.status,
         "accountType": challenge.accountType,
         "accountSize": challenge.accountSize,
-        "reason": challenge.reason,
+        "deposit": challenge.deposit,
         "leverage": challenge.leverage,
+
+        # Challenge lifecycle
+        "phase": challenge.phase,
+        "status": challenge.status,
+        "reason": challenge.reason,
+
+        # Requirements
+        "requiredTradingDays": challenge.tradingDays,
+        "requiredProfitableDays": challenge.profitableDays,
+
+        # ------------------------------------
+        # CONSISTENCY RULES (NEW MODEL FIELDS)
+        # ------------------------------------
+        "consistencyRequired": challenge.consistencyRequired,
+        "consistencyDaysRequired": challenge.consistencyDays,
+        "consistencyMinRange": str(challenge.consistencyMinRange),
+        "consistencyMaxRange": str(challenge.consistencyMaxRange),
+        "consistencyBroken": challenge.consistencyBroken,
+
+        # Deposit info (challenge-wise)
+        "groupName": deposit.groupName if deposit else None,
+        "managerIndex": deposit.managerIndex if deposit else None,
+        "depositLeverage": deposit.leverage if deposit else None,
+
         "createdAt": challenge.createdAt,
         "updatedAt": challenge.updatedAt,
-        "user": getUser(challenge.userId) if challenge.userId else None,
     }
 
-# ---- Main API ----
+
+# -------------------------------------
+# MAIN API — Get All Challenges
+# -------------------------------------
 class getAllChallenges(APIView):
-    def get(self, request): # ✅ changed to POST so we can accept payload
-        
+    def get(self, request):
+
+        # API key validation
         XAPI_KEY = request.headers.get("x-api-key")
         if not XAPI_KEY:
-            return Response({"error":"missing x-api-key"},status=400)
-        if not XAPI_KEY==API_KEY:
-            return Response({"error":"invalid x-api-key"},status=400)
+            return Response({"error": "missing x-api-key"}, status=400)
+        if XAPI_KEY != API_KEY:
+            return Response({"error": "invalid x-api-key"}, status=400)
+
         try:
             filter_by = request.query_params.get("filterBy", None)
 
-            # Base queryset
+            # Prefetch deposits LINKED TO CHALLENGE, not user
             deposits_prefetch = Prefetch(
                 "deposits",
                 queryset=Deposit.objects.only("groupName", "managerIndex", "leverage", "createdAt")
@@ -87,14 +105,15 @@ class getAllChallenges(APIView):
                 Challenge.objects
                 .select_related("userId")
                 .prefetch_related(deposits_prefetch)
-                .order_by("createdAt")  # ascending
+                .order_by("-createdAt")
             )
 
-            # ✅ Apply filter if provided
+            # Filter by status if provided
             if filter_by:
                 challenges = challenges.filter(status__iexact=filter_by)
 
-            data = [getChallenge(ch) for ch in challenges]
+            # Serialize all
+            data = [getChallenge(c) for c in challenges]
 
             return Response(
                 {"status": True, "count": len(data), "data": data},

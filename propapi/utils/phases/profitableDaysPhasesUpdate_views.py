@@ -136,7 +136,6 @@ def internal_add_deposit(deposit_payload):
     resp = view(req)
     return getattr(resp, "status_code", None), getattr(resp, "data", {}) or {}
 
-
 # ------------------------------------------------------------------------
 # Phase upgrade logic for a single Challenge (challenge-scoped)
 # ------------------------------------------------------------------------
@@ -261,7 +260,6 @@ def update_trading_day_for_challenge(user, challenge, mt5Account, profitNLoss):
     """
     try:
         today = timezone.localdate()
-        # use date field as date (existing field is DateTime but default behavior uses timezone.now)
         td, created = TradingDays.objects.get_or_create(
             userId=user,
             challengeId=challenge,
@@ -277,22 +275,63 @@ def update_trading_day_for_challenge(user, challenge, mt5Account, profitNLoss):
                 "overAllLoss": str(0),
                 "tradingDaysCount": "0",
                 "profitableDaysCount": "0",
+                "consistencyDaysCount": "0",   # 👉 ADDED DEFAULT
                 "createdAt": timezone.now(),
                 "updatedAt": timezone.now(),
             },
         )
-        # always update today's profitNLoss (most recent snapshot)
+
         td.profitNLoss = str(profitNLoss)
         td.updatedAt = timezone.now()
         td.save(update_fields=["profitNLoss", "updatedAt"])
+        # ---------------------------------------------
+        # NEW → Update maxProfit PERCENTAGE
+        # ---------------------------------------------
+        try:
+            account_size_val = float(challenge.accountSize or 0)
+            if account_size_val > 0:
 
-        # recount totals for challenge: trading days and profitable days
-        # trading day counts are days where profitNLoss is not 0 (and not null/empty)
+                current_profit = float(profitNLoss)
+                current_profit_pct = (current_profit / account_size_val * 100) if current_profit > 0 else 0
+
+                prev_max_pct = float(td.maxProfit or "0")
+                new_max_pct = max(prev_max_pct, current_profit_pct)
+
+                td.maxProfit = str(round(new_max_pct, 2))
+                td.save(update_fields=["maxProfit"])
+        except Exception as e:
+            logger.exception("Failed updating maxProfit percentage: %s", e)
+
+        # ---------------------------------------------
+        # DAILY LOSS & OVERALL LOSS (same source)
+        # ---------------------------------------------
+        try:
+            balance = float(challenge.accountSize or 0)
+            if balance > 0:
+
+                # convert today's realized P/L to percentage
+                profit_pct = (float(profitNLoss) / balance * 100)
+
+                # if loss → convert to positive percentage
+                today_loss_pct = abs(profit_pct) if profit_pct < 0 else 0
+
+                # update dailyLoss (today only)
+                td.dailyLoss = f"{today_loss_pct:.2f}"
+
+                # update overAllLoss (max of all days)
+                prev_overall = float(td.overAllLoss or 0)
+                td.overAllLoss = f"{max(prev_overall, today_loss_pct):.2f}"
+
+                td.save(update_fields=["dailyLoss", "overAllLoss"])
+        except Exception as e:
+            logger.exception("Loss update failed: %s", e)
+        # ---------------------------------------------
+        # EXISTING: trading days & profitable days
+        # ---------------------------------------------
         total_trading_days = TradingDays.objects.filter(
             challengeId=challenge
         ).exclude(profitNLoss__in=["0", "0.0", "", None]).count()
 
-        # profitable days are days where profitNLoss > 0
         total_profitable_days = TradingDays.objects.filter(
             challengeId=challenge,
             profitNLoss__gt="0"
@@ -302,12 +341,61 @@ def update_trading_day_for_challenge(user, challenge, mt5Account, profitNLoss):
         td.profitableDaysCount = str(total_profitable_days)
         td.updatedAt = timezone.now()
         td.save(update_fields=["tradingDaysCount", "profitableDaysCount", "updatedAt"])
+
+
+
+        # =====================================================================
+        # ⭐⭐⭐ ADDED: CONSISTENCY LOGIC (DO NOT MODIFY ANYTHING ABOVE) ⭐⭐⭐
+        # =====================================================================
+
+        try:
+            profit = float(profitNLoss)
+            min_range = float(getattr(challenge, "consistencyMinRange", 0))
+            max_range = float(getattr(challenge, "consistencyMaxRange", 0))
+
+            is_consistent = True
+
+            # Profit must be positive
+            if profit <= 0:
+                is_consistent = False
+
+            # Min range rule
+            if min_range > 0 and profit < min_range:
+                is_consistent = False
+
+            # Max range rule
+            if max_range > 0 and profit > max_range:
+                is_consistent = False
+
+            # Get previous day count
+            last_day = TradingDays.objects.filter(
+                challengeId=challenge
+            ).exclude(id=td.id).order_by("-date").first()
+
+            previous_count = int(last_day.consistencyDaysCount or 0) if last_day else 0
+
+            # NEW COUNT
+            if is_consistent:
+                new_count = previous_count + 1
+            else:
+                new_count = previous_count
+
+                # If inconsistency happens → permanently break (only if required)
+                if challenge.consistencyRequired:
+                    challenge.consistencyBroken = True
+                    challenge.save(update_fields=["consistencyBroken"])
+
+            td.consistencyDaysCount = str(new_count)
+            td.save(update_fields=["consistencyDaysCount"])
+
+        except Exception as e:
+            logger.exception("Consistency update failed: %s", e)
+
+        # =====================================================================
         return td
     except Exception as e:
         logger.exception("update_trading_day_for_challenge error: %s", e)
         return None
-
-
 # ------------------------------------------------------------------------
 # Disable if profitable days impossible/not met
 # ------------------------------------------------------------------------
@@ -375,11 +463,10 @@ def get_or_update_transaction_for_challenge(user, challenge, mt5Account, demoOrL
         txn.accountType = challenge.accountType
         txn.deposit = challenge.deposit
         txn.accountSize = challenge.accountSize
-
-        # reset daily loss if new day
-        if txn.dailyLossDate != today:
-            txn.dailyLoss = "0.0"
-            txn.dailyLossDate = today
+        # # reset daily loss if new day
+        # if txn.dailyLossDate != today:
+        #     txn.dailyLoss = "0.0"
+        #     txn.dailyLossDate = today
 
         txn.updatedAt = timezone.now()
         txn.save()
@@ -415,8 +502,8 @@ def monitor_and_disable_losses_for_challenge(challenge, txn, managerIndex, API_K
 
     try:
         dailyLossPercent = (
-            (abs(unrealized) / account_size_decimal * 100).quantize(Decimal("0.01"))
-            if unrealized < 0 else Decimal("0.00")
+            (abs(profitNLoss) / account_size_decimal * 100).quantize(Decimal("0.01"))
+            if profitNLoss < 0 else Decimal("0.00")
         )
     except Exception:
         dailyLossPercent = Decimal("0.00")
@@ -675,6 +762,25 @@ def process_challenge_phase(user, challenge, managerIndex, API_KEY):
 
 
     # 13) Build final response (include both required targets and achieved counts)
+        # ===============================================================
+    # ⭐⭐⭐ ADDED: CONSISTENCY STATUS (LIVE ONLY) ⭐⭐⭐
+    # ===============================================================
+    consistency_status = "Not Required"
+    if (challenge.demoOrLive or "").lower() == "live" and challenge.consistencyRequired:
+        # If already broken → no withdrawal ever
+        if challenge.consistencyBroken:
+            consistency_status = "Broken"
+        else:
+            last_day = TradingDays.objects.filter(
+                challengeId=challenge
+            ).order_by("-date").first()
+            achieved = int(last_day.consistencyDaysCount or 0) if last_day else 0
+            required = int(challenge.consistencyDays or 0)
+            if achieved >= required:
+                consistency_status = "Passed"
+            else:
+                consistency_status = f"Pending ({achieved}/{required})"
+
     response_payload = {
         "message": phaseMessage if phaseMessage else ("Phase upgraded" if new_mt5_account else "Phase, type, losses, and days updated successfully"),
         "challengeId": challenge.id,
@@ -698,6 +804,12 @@ def process_challenge_phase(user, challenge, managerIndex, API_KEY):
         "transactionId": txn.id,
         "status": challenge.status,
         "reason": challenge.reason,
+        "consistencyRequired": challenge.consistencyRequired,
+        "consistencyBroken": challenge.consistencyBroken,
+        "consistencyDaysRequired": challenge.consistencyDays,
+        "consistencyMinRange": str(challenge.consistencyMinRange),
+        "consistencyMaxRange": str(challenge.consistencyMaxRange),
+        "consistencyStatus": consistency_status,
     }
     if new_mt5_account:
         response_payload["newMT5Account"] = new_mt5_account
