@@ -818,14 +818,24 @@ def process_challenge_phase(user, challenge, managerIndex, API_KEY):
         "challengesUpdated": challenges_updated,
         "transactionId": txn.id,
         "status": challenge.status,
-        "reason": challenge.reason,
+        "reason": challenge.reason
+        }
+    if challenge.consistencyRequired:
+        response_payload.update({
         "consistencyRequired": challenge.consistencyRequired,
         "consistencyBroken": challenge.consistencyBroken,
         "consistencyDaysRequired": challenge.consistencyDays,
         "consistencyMinRange": str(challenge.consistencyMinRange),
         "consistencyMaxRange": str(challenge.consistencyMaxRange),
-        "consistencyStatus": consistency_status,
-    }
+        "consistencyStatus": consistency_status
+        })
+        # "consistencyRequired": challenge.consistencyRequired,
+        # "consistencyBroken": challenge.consistencyBroken,
+        # "consistencyDaysRequired": challenge.consistencyDays,
+        # "consistencyMinRange": str(challenge.consistencyMinRange),
+        # "consistencyMaxRange": str(challenge.consistencyMaxRange),
+        # "consistencyStatus": consistency_status,
+    
     if new_mt5_account:
         response_payload["newMT5Account"] = new_mt5_account
     if new_deposit_id:
