@@ -94,6 +94,15 @@ class WithdrawProfit(APIView):
             challenge = Challenge.objects.filter(id=challengeId, userId=user).first()
             if not challenge:
                 return Response({"error": "Challenge not found for this user"}, status=404)
+            
+            # ----------------------------------------------------------
+            # 🚫 BLOCK WITHDRAW IF CONSISTENCY BROKEN
+            # ----------------------------------------------------------
+            if getattr(challenge, "consistencyRequired", False):
+                if getattr(challenge, "consistencyBroken", False):
+                    return Response({
+                        "error": "Consistency rule violated. Withdrawals are permanently disabled for this challenge."
+                    }, status=400)
 
             # Only LIVE accounts can withdraw
             if (challenge.demoOrLive or "").lower() != "live":

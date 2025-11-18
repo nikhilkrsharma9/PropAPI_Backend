@@ -528,7 +528,7 @@ def monitor_and_disable_losses_for_challenge(challenge, txn, managerIndex, API_K
         try:
             disable_url = f"{BASE_URL}/api/mt5/EnableProfileAccount"
             params = {"Manager_Index": managerIndex, "MT5Account": str(challenge.mt5Account), "Status": 0}
-            headers = {"x-api-key": API_KEY}
+            headers = {"x-api-key": EXTERNAL_KEY}
             safe_get(disable_url, params=params, headers=headers, timeout=10, retries=2)
             mt5_disabled = True
             disable_reason = "MT5 account disabled due to "
@@ -599,6 +599,15 @@ def process_challenge_phase(user, challenge, managerIndex, API_KEY):
     - update withdraw (per-user fallback)
     - build response
     """
+    # 🚨 HARD BLOCK: If challenge is already closed, stop processing immediately
+    if challenge.status and challenge.status.lower() == "closed":
+        return {
+            "error": "This challenge is already closed and MT5 account is disabled.",
+            "challengeId": challenge.id,
+            "reason": challenge.reason,
+            "status": "Closed"
+        }, 403
+        
     # 1) fetch mt5_map
     if not challenge.mt5Account:
         return {"error": "This challenge does not have any MT5 account yet"}, 404

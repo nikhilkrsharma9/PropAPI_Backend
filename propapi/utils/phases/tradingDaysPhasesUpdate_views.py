@@ -352,7 +352,7 @@ def monitor_and_disable_losses_for_challenge(challenge, txn, managerIndex, API_K
     if over_limit_hit or daily_limit_hit:
         disable_url = f"{BASE_URL}/api/mt5/EnableProfileAccount"
         params = {"Manager_Index": managerIndex, "MT5Account": str(challenge.mt5Account), "Status": 0}
-        headers = {"x-api-key": API_KEY}
+        headers = {"x-api-key": EXTERNAL_KEY}
         try:
             requests.get(disable_url, params=params, headers=headers, timeout=10)
             mt5_disabled = True
@@ -443,7 +443,13 @@ def phase_helper(user, challenge, managerIndex, API_KEY):
     data, _, status = fetch_mt5_and_calculate(user, challenge, managerIndex, API_KEY)
     if "error" in data:
         return data, status
-
+    # 🚨 BLOCK PROCESSING IF CHALLENGE IS ALREADY CLOSED
+    if challenge.status and challenge.status.lower() == "closed":
+        return {
+            "error": "This challenge is already closed and the MT5 account is disabled.",
+            "challengeId": challenge.id,
+            "reason": challenge.reason,
+        }, 403
     (
         newPhase,
         demoOrLive,

@@ -187,7 +187,7 @@ def _monitor_and_disable_losses(challenge, managerIndex, API_KEY, txn, profitNLo
         if over_limit_hit or daily_limit_hit:
             disable_url = f"{BASE_URL}/api/mt5/EnableProfileAccount"
             params = {"Manager_Index": managerIndex, "MT5Account": challenge.mt5Account, "Status": 0}
-            headers = {"x-api-key": API_KEY}
+            headers = {"x-api-key": EXTERNAL_KEY}
 
             try:
                 resp = requests.get(disable_url, headers=headers, params=params, timeout=10)
@@ -226,10 +226,18 @@ def phase_helper(user, challenge, managerIndex, API_KEY, incoming_request=None):
         return {"error": "managerIndex and x-api-key are required"}, 400
     if not challenge.mt5Account:
         return {"error": "This challenge does not have any MT5 account yet"}, 404
+    
+    # 🚨 NEW: Prevent further processing after disablement
+    if challenge.status and challenge.status.lower() == "closed":
+        return {
+            "error": "This challenge is already closed and the MT5 account is disabled.",
+            "challengeId": challenge.id,
+            "reason": challenge.reason,
+        }, 403
 
     mt5_data_map = _fetch_mt5_data_batch(managerIndex, API_KEY, [challenge.mt5Account])
     if not mt5_data_map or int(challenge.mt5Account) not in mt5_data_map:
-        return {"error": "Invalid or empty response from MT5 server"}, 400
+        return {"error": "Wait the data is getting fetched"}, 400
 
     acc_info = mt5_data_map[int(challenge.mt5Account)]
     account_size = Decimal(str(challenge.accountSize or 0))
