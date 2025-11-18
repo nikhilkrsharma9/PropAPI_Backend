@@ -146,7 +146,7 @@ class AddDeposit(APIView):
             "challengeId": ChallengeId,
             "transactionId": TransactionId,
             "method": Method,
-            "accountAllocated": False,
+            "accountAllocated": True,
             "createdAt": timezone.now(),
             "updatedAt": timezone.now(),
             "version": 0
@@ -164,11 +164,12 @@ class AddDeposit(APIView):
             challenge.masterPassword = mt5_data.get("Master_Pwd") or "000"
             challenge.investorPassword = mt5_data.get("Investor_Pwd") or "000"
             challenge.deposit = float(DepositAmount)
+            challenge.leverage=int(Leverage)
             challenge.accountSize = depositbalance_response.get("Amount")
             challenge.accountType = AccountType
             challenge.status = "Active"
             challenge.reason = "Approved"
-            challenge.updatedAt = timezone.now()
+            challenge.updatedAt = timezone.now() 
             challenge.save()
 
         # --- Final Response ---
@@ -186,7 +187,7 @@ class AddDeposit(APIView):
             "depositSS": DepositSS,
             "couponCode": CouponCode,
             "method": Method,
-            "accountAllocated": False,
+            "accountAllocated": True,
             "createdAt": deposit_obj.createdAt,
             "updatedAt": deposit_obj.updatedAt,
             "version": 0
