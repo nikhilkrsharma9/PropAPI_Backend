@@ -34,6 +34,10 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
 # Application definition
+REST_FRAMEWORK = {
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -45,7 +49,9 @@ INSTALLED_APPS = [
     'propapi',
     'rest_framework',
     'django_crontab',
-    'djangoviz'
+    'djangoviz',
+    "django_extensions",
+    "drf_spectacular",
 ]
 
 MIDDLEWARE = [

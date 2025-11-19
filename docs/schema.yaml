@@ -1,0 +1,338 @@
+openapi: 3.0.3
+info:
+  title: ''
+  version: 0.0.0
+paths:
+  /api/managers/:
+    post:
+      operationId: managers_create
+      tags:
+      - managers
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/managers/all/:
+    get:
+      operationId: managers_all_retrieve
+      tags:
+      - managers
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/AddChallenge/:
+    post:
+      operationId: prop_AddChallenge_create
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/AddDeposit/:
+    post:
+      operationId: prop_AddDeposit_create
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/ChangeTradingDays/:
+    post:
+      operationId: prop_ChangeTradingDays_create
+      description: |-
+        Update tradingDays and profitableDays for challenge(s).
+        - If 'challengeId' provided: updates only that challenge.
+        - If omitted: updates all active challenges for that user.
+        Returns before/after values for clarity.
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/CloseTrades/:
+    post:
+      operationId: prop_CloseTrades_create
+      description: |-
+        Fetch closed trades for all MT5 accounts of a specific challenge.
+        Returns the response directly from the external MT5 gateway.
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/ConsistencyUpdate/:
+    post:
+      operationId: prop_ConsistencyUpdate_create
+      description: |-
+        Enable or update consistency settings for a given challengeId and userId.
+
+        Payload:
+        {
+            "challengeId": 12,
+            "userId": 55,
+            "consistencyRequired": true,
+            "consistencyDays": 10,
+            "consistencyMinRange": 50,
+            "consistencyMaxRange": 300
+        }
+
+        Header:
+        x-api-key: <key>
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/CreateUser/:
+    post:
+      operationId: prop_CreateUser_create
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/GetAccountTypeLimits/:
+    get:
+      operationId: prop_GetAccountTypeLimits_retrieve
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/GetAllChallenges/:
+    get:
+      operationId: prop_GetAllChallenges_retrieve
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/GetTransactionsByUsers/:
+    get:
+      operationId: prop_GetTransactionsByUsers_retrieve
+      description: |-
+        Fetch transactions for a user.
+        - If challengeId is provided → returns only that challenge’s transactions.
+        - If not provided → returns transactions grouped by all challenges.
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/OpenTrades/:
+    post:
+      operationId: prop_OpenTrades_create
+      description: Fetch open trades for all MT5 accounts of a specific challenge.
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/PayoutCertificate/:
+    post:
+      operationId: prop_PayoutCertificate_create
+      description: |-
+        Generates a payout certificate PDF similar to the Aquorex example.
+        Required fields: userId, payoutAmount
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/PhaseCertificate/:
+    post:
+      operationId: prop_PhaseCertificate_create
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/PhaseUpdate/:
+    post:
+      operationId: prop_PhaseUpdate_create
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/ProfitableDaysUpdate/:
+    post:
+      operationId: prop_ProfitableDaysUpdate_create
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/ProfitablePhaseUpdate/:
+    post:
+      operationId: prop_ProfitablePhaseUpdate_create
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/SendEmail/:
+    post:
+      operationId: prop_SendEmail_create
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/TestCertificate/:
+    post:
+      operationId: prop_TestCertificate_create
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/TestEmail/:
+    post:
+      operationId: prop_TestEmail_create
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/TradingDaysUpdate/:
+    post:
+      operationId: prop_TradingDaysUpdate_create
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/UpdateAccountTypeLimits/:
+    post:
+      operationId: prop_UpdateAccountTypeLimits_create
+      description: |-
+        Update or create maxProfit, overAllLossLimit, and dailyLossLimit
+        for any account type, phase, and mode (demo/live).
+
+        Payload:
+        {
+            "accountType": "Silver",
+            "phase": 1,
+            "demoOrLive": "demo",
+            "maxProfit": 8,
+            "overAllLossLimit": 10,
+            "dailyLossLimit": 5
+        }
+
+        Header: x-api-key
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/prop/WithdrawProfit/:
+    post:
+      operationId: prop_WithdrawProfit_create
+      description: Allows a user to withdraw from their available profit for a specific
+        challenge.
+      tags:
+      - prop
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
