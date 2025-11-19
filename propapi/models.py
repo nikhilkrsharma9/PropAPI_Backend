@@ -59,34 +59,51 @@ class User(models.Model):
         return f"{self.firstName} {self.lastName} ({self.email})"
 
 
-# --- Challenge Model ---
 class Challenge(models.Model):
     userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='challenges', db_index=True)
+
+    # MT5 info
     mt5Account = models.CharField(max_length=50, unique=True, blank=True, null=True, db_index=True)
+    masterPassword = models.CharField(max_length=50, blank=True, null=True)
+    investorPassword = models.CharField(max_length=50, blank=True, null=True)
+
+    # Challenge state
     demoOrLive = models.CharField(max_length=50, blank=True, null=True, db_index=True)
-    deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
-    phase = models.IntegerField(default=1, db_index=True)  # ✅ Now phase is per-challenge
-    reason = models.CharField(max_length=255, blank=True, null=True, db_index=True)
+    phase = models.IntegerField(default=1, db_index=True)
     status = models.CharField(max_length=50, blank=True, null=True, db_index=True)
+    reason = models.CharField(max_length=255, blank=True, null=True, db_index=True)
+
+    # Account info
     accountSize = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
     accountType = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     leverage = models.IntegerField(blank=True, null=True, db_index=True)
-    masterPassword = models.CharField(max_length=50, blank=True, null=True)
-    investorPassword = models.CharField(max_length=50, blank=True, null=True)
+    deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
+
+    # Upgrade conditions
     tradingDays = models.IntegerField(default=0, db_index=True)
     profitableDays = models.IntegerField(default=0, db_index=True)
+
+    # FEATURE FLAGS (Required)
+    tradingDaysTF = models.BooleanField(default=False, db_index=True)      # <---- ADD
+    profitableDaysTF = models.BooleanField(default=False, db_index=True)   # <---- ADD
+    autoMT5SwitchTF = models.BooleanField(default=True, db_index=True)     # <---- ADD (Q1: A)
+
+    # Consistency Rules
+    consistencyRequired = models.BooleanField(default=False, db_index=True)
+    consistencyBroken = models.BooleanField(default=False)
+    consistencyDays = models.IntegerField(default=0, db_index=True)
+    consistencyMinRange = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    consistencyMaxRange = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    # Optional next-phase params
+    nextPhaseGroup = models.CharField(max_length=50, blank=True, null=True)
+    nextPhaseLeverage = models.IntegerField(blank=True, null=True)
+    nextPhaseType = models.CharField(max_length=50, blank=True, null=True)
+
+    # Timestamps
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
     version = models.CharField(max_length=50, blank=True, null=True, db_index=True)
-    # consistency
-    consistencyRequired = models.BooleanField(default=False, db_index=True)
-    consistencyBroken = models.BooleanField(default=False)
-    # How many consistent days user must achieve
-    consistencyDays = models.IntegerField(default=0, db_index=True)
-    # Minimum profit allowed per consistent day (0 = disabled)
-    consistencyMinRange = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    # Maximum profit allowed per consistent day (0 = disabled)
-    consistencyMaxRange = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
     class Meta:
         indexes = [
@@ -97,6 +114,7 @@ class Challenge(models.Model):
 
     def __str__(self):
         return f"Challenge {self.mt5Account} - {self.id}"
+
 
 
 # --- Deposit Model ---

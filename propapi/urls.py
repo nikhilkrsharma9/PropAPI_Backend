@@ -5,6 +5,7 @@ from .utils.users.user_views import *
 from .utils.managers.manager_views import *
 from .utils.managers.managerById import *
 from .utils.challenges.challenge_views import *
+from .utils.challenges.updateChallenges import *
 from .utils.deposits.deposit_views import *
 from .utils.phases.phase_views import *
 from .utils.tradingDays.changeTradingDays_views import *
@@ -24,6 +25,7 @@ from .utils.withdraw.Withdraw import *
 from .utils.Trades.closeTrades import *
 from .utils.Trades.openTrades import *
 from .utils.consistency.consistencyUpdate import *
+from .utils.phases.phase_helpers.api_view import *
 
 
 urlpatterns = [
@@ -31,6 +33,7 @@ urlpatterns = [
     path("managers/all/",AllManagers.as_view(),name="managers/all" ),
     path("managers/",ManagerById.as_view(),name="managers"),
     path("prop/AddChallenge/",AddChallenge.as_view(),name = "prop/AddChallenge"),
+    path("prop/UpdateChallenge/",updateChallengeBooleans.as_view(),name="UpdateChallenge"),
     path("prop/AddDeposit/",AddDeposit.as_view(), name = "prop/AddDeposit"),
     path("prop/PhaseUpdate/",PhaseUpdate.as_view(),name="prop/PhaseUpdate"),
     path("prop/ChangeTradingDays/",ChangeTradingDays.as_view(),name = "prop/ChangeTradingDays"),
@@ -50,6 +53,7 @@ urlpatterns = [
     path("prop/CloseTrades/",CloseTrades.as_view(),name="prop/CloseTrades"),
     path("prop/OpenTrades/",OpenTrades.as_view(),name="prop/OpenTrades"),
     path("prop/ConsistencyUpdate/",UpdateConsistencySettings.as_view(),name="prop/ConsistencyUpdate"),
+    path("prop/PhaseUpdateAPI/",PhaseUpdateAPI.as_view(),name="prop/PhaseUpdateAPI"),
     
 ]
  
