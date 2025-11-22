@@ -25,7 +25,9 @@ SECRET_KEY = 'django-insecure-hc$&6vvi158x^z$l66ho0s6-#!w70qyx0aigcr1*#od7=1a$(h
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+CSRF_TRUSTED_ORIGINS = ['https://nikhilapi.testcrm.co.in',"http://nikhilapi.testcrm.co.in" ] # the domain making the POST requests
+
+ALLOWED_HOSTS = ["nikhilapi.testcrm.co.in","www.nikhilapi.testcrm.co.in",'127.0.0.1',"http://nikhilapi.testcrm.co.in","https://nikhilapi.testcrm.co.in"]
 
 # URL to serve media files uploaded by users
 MEDIA_URL = '/media/'
