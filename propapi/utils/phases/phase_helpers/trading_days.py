@@ -1,8 +1,11 @@
 from django.utils import timezone
 from ....models import TradingDays
 import logging
-
+from ....models import TradingDays
+from django.db.models import FloatField
+from django.db.models.functions import Cast
 logger = logging.getLogger(__name__)
+
 
 
 def upsert_trading_day(user, challenge, mt5_account, profit_n_loss):
@@ -39,6 +42,59 @@ def upsert_trading_day(user, challenge, mt5_account, profit_n_loss):
         total_profitable_days = TradingDays.objects.filter(challengeId=challenge, profitNLoss__gt="0").count()
         td.tradingDaysCount = str(total_trading_days)
         td.profitableDaysCount = str(total_profitable_days)
+
+        # --- CONSISTENCY DAYS COUNT + BROKEN SWITCH (LIVE + consistencyRequiredTF only) ---
+        try:
+            if ((challenge.demoOrLive or "").lower() == "live"
+                    and getattr(challenge, "consistencyRequiredTF", False)):
+
+                # Read & normalize ranges
+                min_r = float(getattr(challenge, "consistencyMinRange", 0) or 0)
+                max_r = float(getattr(challenge, "consistencyMaxRange", 0) or 0)
+                if min_r > max_r:
+                    min_r, max_r = max_r, min_r
+
+                # Count consistency days (numeric comparison) — cast profitNLoss to float
+                qs = TradingDays.objects.filter(challengeId=challenge).exclude(
+                    profitNLoss__in=["", None, "0", "0.0"]
+                )
+                # annotate with numeric pnl and filter numerically
+                qs = qs.annotate(
+                    pnl_float=Cast('profitNLoss', FloatField())
+                ).filter(
+                    pnl_float__gte=min_r,
+                    pnl_float__lte=max_r,
+                )
+                total_consistency_days = qs.count()
+                td.consistencyDaysCount = str(total_consistency_days)
+                
+                # Determine today's membership and whether it's a trading day
+                try:
+                    profit_val = float(profit_n_loss)
+                    is_trading_day = profit_val != 0
+                except Exception:
+                    profit_val = 0
+                    is_trading_day = False
+
+                today_in_range = (min_r <= profit_val <= max_r)
+                new_broken = (is_trading_day and not today_in_range)
+
+                # Only update Challenge boolean + reason when it actually changes
+                if challenge.consistencyBroken != new_broken:
+                    challenge.consistencyBroken = new_broken
+                    challenge.reason = (
+                        f"Consistency broken today: profit {profit_val} outside range [{min_r}, {max_r}]"
+                        if new_broken else
+                        "Consistency maintained today"
+                    )
+                    challenge.updatedAt = timezone.now()
+                    challenge.save(update_fields=["consistencyBroken", "reason", "updatedAt"])
+            else:
+                # keep existing behavior for non-live / disabled
+                td.consistencyDaysCount = td.consistencyDaysCount or "0"
+        except Exception:
+            logger.exception("Consistency logic failed")
+        # --- end consistency block ---
 
         # optionally update maxProfit percentage and losses on row
         try:

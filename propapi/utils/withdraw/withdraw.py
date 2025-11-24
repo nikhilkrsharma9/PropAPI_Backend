@@ -98,7 +98,7 @@ class WithdrawProfit(APIView):
             # ----------------------------------------------------------
             # 🚫 BLOCK WITHDRAW IF CONSISTENCY BROKEN
             # ----------------------------------------------------------
-            if getattr(challenge, "consistencyRequired", False):
+            if getattr(challenge, "consistencyRequiredTF", False):
                 if getattr(challenge, "consistencyBroken", False):
                     return Response({
                         "error": "Consistency rule violated. Withdrawals are permanently disabled for this challenge."

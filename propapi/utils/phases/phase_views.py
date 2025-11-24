@@ -330,7 +330,7 @@ def phase_helper(user, challenge, managerIndex, API_KEY, incoming_request=None):
     # ⭐ CONSISTENCY LOGIC (LIVE ONLY, PERCENTAGE-BASED)
     # =====================================================
     try:
-        if challenge.demoOrLive.lower() == "live" and getattr(challenge, "consistencyRequired", False):
+        if challenge.demoOrLive.lower() == "live" and getattr(challenge, "consistencyRequiredTF", False):
 
             account_size_val = float(challenge.accountSize or 0)
 
@@ -389,7 +389,7 @@ def phase_helper(user, challenge, managerIndex, API_KEY, incoming_request=None):
                     new_count = previous_count
 
                     # ❌ If required and inconsistent → permanently break
-                    if challenge.consistencyRequired:
+                    if challenge.consistencyRequiredTF:
                         challenge.consistencyBroken = True
                         challenge.save(update_fields=["consistencyBroken"])
 

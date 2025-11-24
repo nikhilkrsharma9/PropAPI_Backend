@@ -464,7 +464,7 @@ def update_trading_day_for_challenge(user, challenge, mt5Account, profitNLoss):
         # =====================================================================
         try:
             # Only apply for LIVE accounts and only if enabled
-            consistency_required = bool(getattr(challenge, "consistencyRequired", False))
+            consistency_required = bool(getattr(challenge, "consistencyRequiredTF", False))
             if (challenge.demoOrLive or "").lower() == "live" and consistency_required:
 
                 profit = float(profitNLoss)
@@ -1008,7 +1008,7 @@ def process_challenge_phase(user, challenge, managerIndex, API_KEY):
             )
 
         # 14) CONSISTENCY STATUS (LIVE ONLY)
-        consistency_required = bool(getattr(challenge, "consistencyRequired", False))
+        consistency_required = bool(getattr(challenge, "consistencyRequiredTF", False))
         consistency_broken = bool(getattr(challenge, "consistencyBroken", False))
         consistency_days_required = safe_int(getattr(challenge, "consistencyDays", 0), 0)
         consistency_min_range = getattr(challenge, "consistencyMinRange", 0)
@@ -1063,7 +1063,7 @@ def process_challenge_phase(user, challenge, managerIndex, API_KEY):
             "transactionId": txn_id,
             "status": challenge.status,
             "reason": challenge.reason,
-            "consistencyRequired": consistency_required,
+            "consistencyRequiredTF": consistency_required,
             "consistencyBroken": consistency_broken,
             "consistencyDaysRequired": consistency_days_required,
             "consistencyMinRange": str(consistency_min_range),

@@ -89,7 +89,7 @@ class Challenge(models.Model):
     autoMT5SwitchTF = models.BooleanField(default=True, db_index=True)     # <---- ADD (Q1: A)
 
     # Consistency Rules
-    consistencyRequired = models.BooleanField(default=False, db_index=True)
+    consistencyRequiredTF = models.BooleanField(default=False, db_index=True)
     consistencyBroken = models.BooleanField(default=False)
     consistencyDays = models.IntegerField(default=0, db_index=True)
     consistencyMinRange = models.DecimalField(max_digits=12, decimal_places=2, default=0)

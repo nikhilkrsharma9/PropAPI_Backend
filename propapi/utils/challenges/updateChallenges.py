@@ -10,7 +10,7 @@ BOOLEAN_FIELDS = {
     "tradingDaysTF",
     "profitableDaysTF",
     "autoMT5SwitchTF",
-    "consistencyRequired",
+    "consistencyRequiredTF",
     "consistencyBroken",
 }
 
