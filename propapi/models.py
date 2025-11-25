@@ -19,6 +19,8 @@ class Manager(models.Model):
     class Meta:
         ordering = ['id']
 
+class AdminSettings(models.Model):
+    manualLiveUpgradeTF = models.BooleanField(default=False)
 
 # --- User Model ---
 class User(models.Model):

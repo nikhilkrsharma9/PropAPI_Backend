@@ -26,6 +26,7 @@ from .utils.Trades.closeTrades import *
 from .utils.Trades.openTrades import *
 from .utils.consistency.consistencyUpdate import *
 from .utils.phases.phase_helpers.api_view import *
+from .utils.adminSettings.AdminSettings import *
 
 
 urlpatterns = [
@@ -54,6 +55,7 @@ urlpatterns = [
     path("prop/OpenTrades/",OpenTrades.as_view(),name="prop/OpenTrades"),
     path("prop/ConsistencyUpdate/",UpdateConsistencySettings.as_view(),name="prop/ConsistencyUpdate"),
     path("prop/PhaseUpdateAPI/",PhaseUpdateAPI.as_view(),name="prop/PhaseUpdateAPI"),
-    
+    path("prop/admin/SetManualLiveUpgradeTF/",SetManualLiveUpgradeTF.as_view(),name="prop/admin/SetManualLiveUpgradeTF"),
+    path("prop/admin/GetManualLiveUpgradeTF/",GetManualLiveUpgradeTF.as_view(),name="prop/admin/GetManualLiveUpgradeTF"),
 ]
  
