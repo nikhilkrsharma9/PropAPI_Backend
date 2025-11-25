@@ -204,6 +204,33 @@ def apply_phase_upgrade_if_eligible(
     except Exception:
         logger.exception("apply_phase_upgrade: internal AddDeposit invocation failed")
         message_parts.append("AddDeposit invocation exception")
+    # ----------------------------------------------------
+    # MANUAL LIVE / KYC ENFORCEMENT (AFTER EVERYTHING)
+    # ----------------------------------------------------
+    try:
+        requested_demo_or_live = (nxt.demoOrLive or demo_or_live).lower() if nxt else demo_or_live
+
+        # Next phase originally intended to be LIVE
+        if requested_demo_or_live == "live":
+
+            # This challenge must follow manual-live rules
+            if getattr(challenge, "manualLiveChallengeTF", False):
+
+                # User NOT KYC verified → force DEMO
+                if not getattr(user, "kycVerified", False):
+
+                    challenge.demoOrLive = "demo"
+                    challenge.status = "awaiting_kyc"
+                    challenge.reason = "KYC approval required"
+                    challenge.updatedAt = timezone.now()
+                    challenge.save(update_fields=["demoOrLive", "status", "reason", "updatedAt"])
+
+                    # VERY IMPORTANT → return value for orchestrator
+                    demo_or_live = "demo"
+
+                    message_parts.append("Manual Live Enabled → KYC missing → Forced DEMO")
+    except Exception:
+        logger.exception("Manual live/KYC enforcement failed")
 
     return (
         new_phase, demo_or_live, new_mt5, new_dep,

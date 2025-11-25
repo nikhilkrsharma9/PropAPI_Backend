@@ -24,20 +24,25 @@ class AddChallenge(APIView):
             user_id = request.data.get('userId')
             user = get_object_or_404(User, id=user_id)
 
+            # --- Read Admin Settings ---
+            admin_settings = AdminSettings.objects.first()
+            manual_live_enabled = admin_settings.manualLiveUpgradeTF if admin_settings else False
+
             # --- Save the Challenge ---
             challenge = serializer.save(
                 userId=user,
                 status="Pending",
                 reason="Pending",
                 demoOrLive="demo",
-                phase=request.data.get("phase", 1),  # ✅ default phase = 1
+                phase=request.data.get("phase", 1),
                 createdAt=timezone.now(),
                 updatedAt=timezone.now(),
                 masterPassword=request.data.get('masterPassword', "000"),
-                investorPassword=request.data.get('investorPassword', "000")
+                investorPassword=request.data.get('investorPassword', "000"),
+                manualLiveChallengeTF=manual_live_enabled  # <-- ADDED
             )
 
-            # --- Prepare Response ---
+            # --- Response Data ---
             response_data = {
                 "userId": challenge.userId.id,
                 "challengeId": challenge.id,
@@ -53,7 +58,8 @@ class AddChallenge(APIView):
                 "investorPassword": challenge.investorPassword,
                 "createdAt": challenge.createdAt.isoformat(),
                 "updatedAt": challenge.updatedAt.isoformat(),
-                "version": challenge.version
+                "version": challenge.version,
+                "manualLiveChallengeTF":challenge.manualLiveChallengeTF
             }
 
             return Response({
@@ -62,7 +68,7 @@ class AddChallenge(APIView):
                 "data": response_data
             }, status=201)
 
-        # --- Validation Error Response ---
+        # --- Validation Failed ---
         return Response({
             "msg": "Validation failed",
             "status": False,

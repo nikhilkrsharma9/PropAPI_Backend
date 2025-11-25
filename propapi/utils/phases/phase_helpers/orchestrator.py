@@ -117,6 +117,21 @@ def phase_helper(user, challenge, manager_index, api_key):
         manager_index=mgr_index,
         api_key=api_k
     )
+    # ----------------------------------------------------
+    # FINAL ENFORCEMENT: Manual Live Rule
+    # ----------------------------------------------------
+    if getattr(challenge, "manualLiveChallengeTF", False):
+
+        # If user not KYC verified → force demo everywhere
+        if not getattr(user, "kycVerified", False):
+
+            demo_or_live = "demo"  # <-- critical for sync
+            challenge.demoOrLive = "demo"
+            challenge.status = "awaiting_kyc"
+            challenge.reason = "KYC approval required"
+            challenge.updatedAt = timezone.now()
+            challenge.save(update_fields=["demoOrLive", "status", "reason", "updatedAt"])
+
 
     # ----------------------------------------
     # Sync all challenge records that share same MT5

@@ -19,6 +19,8 @@ class Manager(models.Model):
     class Meta:
         ordering = ['id']
 
+
+#   ---- Admin Settings to be added or changed ----
 class AdminSettings(models.Model):
     manualLiveUpgradeTF = models.BooleanField(default=False)
 
@@ -39,7 +41,6 @@ class User(models.Model):
     confirmPassword = models.CharField(max_length=100, blank=True, null=True)
     emailVerified = models.BooleanField(default=False, db_index=True)
     kycVerified = models.BooleanField(default=False, db_index=True)
-    # ⛔ Removed global MT5 & phase fields (per-challenge now)
     referalFromId = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     referralFromUserId = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     calculatedLoss = models.FloatField(default=0, db_index=True)
@@ -63,7 +64,7 @@ class User(models.Model):
 
 class Challenge(models.Model):
     userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='challenges', db_index=True)
-
+    manualLiveChallengeTF = models.BooleanField(default=False)
     # MT5 info
     mt5Account = models.CharField(max_length=50, unique=True, blank=True, null=True, db_index=True)
     masterPassword = models.CharField(max_length=50, blank=True, null=True)
