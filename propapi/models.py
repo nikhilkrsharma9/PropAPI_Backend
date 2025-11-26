@@ -246,3 +246,28 @@ class Withdraw(models.Model):
             models.Index(fields=['user', 'challengeId']),
             models.Index(fields=['status']),
         ]
+
+
+class Coupon(models.Model):
+    DISCOUNT_TYPE_CHOICES = (
+        ('flat', 'Flat'),
+        ('percent', 'Percent'),
+    )
+    code = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True, null=True)
+    discountType = models.CharField(max_length=20, choices=DISCOUNT_TYPE_CHOICES)
+    discountValue = models.FloatField()
+    expiryDate = models.DateTimeField()
+    usageLimit = models.IntegerField(default=1)
+    timesUsed = models.IntegerField(default=0)
+    isActiveTF = models.BooleanField(default=True)
+    isPublicTF = models.BooleanField(default=False)
+    forAccountTF = models.BooleanField(default=True, blank=True)
+    step1TF = models.BooleanField(default=False)
+    step2TF = models.BooleanField(default=False)
+    insteadTF = models.BooleanField(default=False)
+    usageHistoryTF = models.BooleanField(default=False, blank=True)
+    # Mongo-like fields for parity with your JSON
+    version = models.IntegerField(default=0)
+    def __str__(self):
+        return self.code
