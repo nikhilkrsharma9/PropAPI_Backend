@@ -88,6 +88,8 @@ from .utils.adminSettings.AdminSettings import SetManualLiveUpgradeTF, GetManual
 # ============================
 from .utils.coupons.addCoupons import *
 from .utils.coupons.getCoupons import *
+from .utils.coupons.editCoupon import *
+from .utils.coupons.deleteCoupon import *
 
 urlpatterns = [
 
@@ -149,4 +151,6 @@ urlpatterns = [
     # COUPONS.
     path("prop/AddCoupon/",AddCoupon.as_view(),name="prop/AddCoupon"),
     path("prop/GetCoupons/",GetCoupon.as_view(),name="prop/GetCoupons"),
+    path("prop/EditCoupon/<int:coupon_id>/", EditCoupon.as_view(),name="prop/EditCoupon"),
+    path("prop/DeleteCoupon/<int:coupon_id>/",DeleteCoupon.as_view(),name="prop/DeleteCoupon"),
 ]
