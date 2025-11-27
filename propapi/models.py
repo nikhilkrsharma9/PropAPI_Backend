@@ -263,9 +263,9 @@ class Coupon(models.Model):
     isActiveTF = models.BooleanField(default=True)
     isPublicTF = models.BooleanField(default=False)
     forAccountTF = models.BooleanField(default=True, blank=True)
-    step1TF = models.BooleanField(default=False)
-    step2TF = models.BooleanField(default=False)
-    insteadTF = models.BooleanField(default=False)
+    goldCouponTF = models.BooleanField(default=False)
+    silverCouponTF = models.BooleanField(default=False)
+    basicCouponTF = models.BooleanField(default=False)
     usageHistoryTF = models.BooleanField(default=False, blank=True)
     # Mongo-like fields for parity with your JSON
     version = models.IntegerField(default=0)
