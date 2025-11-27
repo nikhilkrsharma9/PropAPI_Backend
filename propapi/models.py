@@ -69,6 +69,7 @@ class Challenge(models.Model):
     mt5Account = models.CharField(max_length=50, unique=True, blank=True, null=True, db_index=True)
     masterPassword = models.CharField(max_length=50, blank=True, null=True)
     investorPassword = models.CharField(max_length=50, blank=True, null=True)
+    groupName = models.CharField(max_length=100)
 
     # Challenge state
     demoOrLive = models.CharField(max_length=50, blank=True, null=True, db_index=True)
@@ -80,8 +81,17 @@ class Challenge(models.Model):
     accountSize = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
     accountType = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     leverage = models.IntegerField(blank=True, null=True, db_index=True)
+    
+    # DEPOSITS
     deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
-
+    depositSS = models.CharField(default=None, blank=True, null=True)
+    method = models.CharField(default = None, blank= True, null=True)
+    transactionId = models.CharField(default = None, blank= True, null=True)
+    
+    #COUPONS
+    couponAppliedTF = models.BooleanField(default=False)
+    couponCode = models.CharField(default=None,blank=True, null=True)
+    
     # Upgrade conditions
     tradingDays = models.IntegerField(default=0, db_index=True)
     profitableDays = models.IntegerField(default=0, db_index=True)

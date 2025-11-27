@@ -44,20 +44,8 @@ class AddDeposit(APIView):
         Manager_Index = data.get("managerIndex")
         UserId = data.get("userId")
         ChallengeId = data.get("challengeId")
-        DepositAmount = data.get("deposit", 0)
-        Balance = data.get("balance", 0)
         MT5Account = data.get("mt5Account")
         Status = data.get("status", "")
-        Leverage = data.get("leverage", 100)
-        GroupName = data.get("groupName", "SK GROUP\\M8\\GROUP5")
-        AccountType = data.get("accountType", "")
-        CouponCode = data.get("couponCode", "")
-        TransactionId = data.get("transactionId", "")
-        Method = data.get("method", "")
-        DepositSS = data.get("depositSS", "")
-
-        logger.debug("AddDeposit payload parsed for userId=%s, challengeId=%s", UserId, ChallengeId)
-
         # --- Validate User ---
         try:
             user = User.objects.get(id=UserId)
@@ -65,7 +53,6 @@ class AddDeposit(APIView):
         except User.DoesNotExist:
             logger.error("AddDeposit failed: User %s not found", UserId)
             return Response({"error": "User not found"}, status=404)
-
         # --- Validate Challenge ---
         if not ChallengeId:
             return Response({"error": "challengeId is required"}, status=400)
@@ -82,6 +69,28 @@ class AddDeposit(APIView):
             return Response({
                 "error": "This challenge has been closed. Please create a new challenge before making a deposit."
             }, status=400)
+        # payload from Challenge model    
+        DepositAmount = challenge.deposit
+        accountSize = challenge.accountSize
+        AccountType = challenge.accountType
+        Leverage = challenge.leverage
+        GroupName = challenge.groupName
+        CouponCode = challenge.couponCode
+        TransactionId = challenge.transactionId
+        Method = challenge.method
+        DepositSS = challenge.depositSS
+
+        logger.debug("AddDeposit payload parsed for userId=%s, challengeId=%s", UserId, ChallengeId)
+
+        # --- Validate User ---
+        try:
+            user = User.objects.get(id=UserId)
+            logger.debug("User %s found", UserId)
+        except User.DoesNotExist:
+            logger.error("AddDeposit failed: User %s not found", UserId)
+            return Response({"error": "User not found"}, status=404)
+
+        
 
         # --- Generate unique MT5 account if not provided ---
         if not MT5Account:
@@ -99,7 +108,7 @@ class AddDeposit(APIView):
                 json={
                     "Manager_Index": Manager_Index,
                     "MT5Account": MT5Account,
-                    "Balance": Balance,
+                    "Balance": float(accountSize),
                     "Leverage": Leverage,
                     "Group_Name": GroupName,
                     "Name": user.firstName or "User",
@@ -123,16 +132,16 @@ class AddDeposit(APIView):
         mt5_data = adduser_response.get("data", {}) or {}
         MT5Account = mt5_data.get("MT5Account") or MT5Account
 
-        # --- External API 2: Deposit Balance ---
+        # --- External API 2: Deposit accountSize ---
         depositbalance_url = f"{BASE_URL}/api/mt5/MakeDepositBalance"
         try:
-            logger.info("Calling MT5 MakeDepositBalance for account=%s amount=%s", MT5Account, Balance)
+            logger.info("Calling MT5 MakeDepositBalance for account=%s amount=%s", MT5Account, accountSize)
             depositbalance = requests.get(
                 depositbalance_url,
                 params={
                     "Manager_Index": Manager_Index,
                     "MT5Account": MT5Account,
-                    "Amount": Balance,
+                    "Amount": accountSize,
                 },
                 headers=headers,
                 timeout=10
@@ -155,7 +164,7 @@ class AddDeposit(APIView):
 
         deposit_data = {
             "deposit": DepositAmount,
-            "accountSize": Balance,
+            "accountSize": accountSize,
             "mt5Account": MT5Account,
             "managerIndex": Manager_Index,
             "status": Status or "Active",
@@ -206,7 +215,7 @@ class AddDeposit(APIView):
             "userId": UserId,
             "challengeId": ChallengeId,
             "deposit": str(DepositAmount),
-            "accountSize": str(Balance),
+            "accountSize": str(accountSize),
             "mt5Account": MT5Account,
             "status": Status or "Active",
             "leverage": str(Leverage),

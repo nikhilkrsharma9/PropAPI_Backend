@@ -23,6 +23,7 @@ class AddChallenge(APIView):
         if serializer.is_valid():
             user_id = request.data.get('userId')
             user = get_object_or_404(User, id=user_id)
+            coupon_applied = True if request.data.get("couponCode") else False
 
             # --- Read Admin Settings ---
             admin_settings = AdminSettings.objects.first()
@@ -39,7 +40,9 @@ class AddChallenge(APIView):
                 updatedAt=timezone.now(),
                 masterPassword=request.data.get('masterPassword', "000"),
                 investorPassword=request.data.get('investorPassword', "000"),
-                manualLiveChallengeTF=manual_live_enabled  # <-- ADDED
+                manualLiveChallengeTF=manual_live_enabled,  # <-- ADDED
+                couponAppliedTF=coupon_applied
+                
             )
 
             # --- Response Data ---
@@ -47,12 +50,14 @@ class AddChallenge(APIView):
                 "userId": challenge.userId.id,
                 "challengeId": challenge.id,
                 "mt5Account": challenge.mt5Account,
+                "groupName": challenge.groupName,
                 "demoOrLive": challenge.demoOrLive,
                 "deposit": challenge.deposit,
                 "phase": challenge.phase,
                 "reason": challenge.reason,
                 "status": challenge.status,
                 "accountSize": challenge.accountSize,
+                "accountType":challenge.accountType,
                 "leverage": challenge.leverage,
                 "masterPassword": challenge.masterPassword,
                 "investorPassword": challenge.investorPassword,
