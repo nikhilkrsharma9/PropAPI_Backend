@@ -90,6 +90,7 @@ from .utils.coupons.addCoupons import *
 from .utils.coupons.getCoupons import *
 from .utils.coupons.editCoupon import *
 from .utils.coupons.deleteCoupon import *
+from .utils.coupons.validateCoupon import *
 
 urlpatterns = [
 
@@ -153,4 +154,5 @@ urlpatterns = [
     path("prop/GetCoupons/",GetCoupon.as_view(),name="prop/GetCoupons"),
     path("prop/EditCoupon/<int:coupon_id>/", EditCoupon.as_view(),name="prop/EditCoupon"),
     path("prop/DeleteCoupon/<int:coupon_id>/",DeleteCoupon.as_view(),name="prop/DeleteCoupon"),
+    path("prop/ValidateCoupon/",ValidateCoupon.as_view(),name="prop/ValidateCoupon"),
 ]
