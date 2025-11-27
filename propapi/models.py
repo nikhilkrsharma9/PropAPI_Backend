@@ -70,49 +70,40 @@ class Challenge(models.Model):
     masterPassword = models.CharField(max_length=50, blank=True, null=True)
     investorPassword = models.CharField(max_length=50, blank=True, null=True)
     groupName = models.CharField(max_length=100)
-
     # Challenge state
     demoOrLive = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     phase = models.IntegerField(default=1, db_index=True)
     status = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     reason = models.CharField(max_length=255, blank=True, null=True, db_index=True)
-
     # Account info
     accountSize = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
     accountType = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     leverage = models.IntegerField(blank=True, null=True, db_index=True)
-    
     # DEPOSITS
     deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
     depositSS = models.CharField(default=None, blank=True, null=True)
     method = models.CharField(default = None, blank= True, null=True)
     transactionId = models.CharField(default = None, blank= True, null=True)
-    
     #COUPONS
     couponAppliedTF = models.BooleanField(default=False)
     couponCode = models.CharField(default=None,blank=True, null=True)
-    
     # Upgrade conditions
     tradingDays = models.IntegerField(default=0, db_index=True)
     profitableDays = models.IntegerField(default=0, db_index=True)
-
     # FEATURE FLAGS (Required)
     tradingDaysTF = models.BooleanField(default=False, db_index=True)      # <---- ADD
     profitableDaysTF = models.BooleanField(default=False, db_index=True)   # <---- ADD
     autoMT5SwitchTF = models.BooleanField(default=True, db_index=True)     # <---- ADD (Q1: A)
-
     # Consistency Rules
     consistencyRequiredTF = models.BooleanField(default=False, db_index=True)
     consistencyBroken = models.BooleanField(default=False)
     consistencyDays = models.IntegerField(default=0, db_index=True)
     consistencyMinRange = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     consistencyMaxRange = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-
     # Optional next-phase params
     nextPhaseGroup = models.CharField(max_length=50, blank=True, null=True)
     nextPhaseLeverage = models.IntegerField(blank=True, null=True)
     nextPhaseType = models.CharField(max_length=50, blank=True, null=True)
-
     # Timestamps
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
@@ -263,7 +254,7 @@ class Coupon(models.Model):
         ('flat', 'Flat'),
         ('percent', 'Percent'),
     )
-    code = models.CharField(max_length=100, unique=True)
+    couponCode = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True, null=True)
     discountType = models.CharField(max_length=20, choices=DISCOUNT_TYPE_CHOICES)
     discountValue = models.FloatField()
@@ -280,4 +271,4 @@ class Coupon(models.Model):
     # Mongo-like fields for parity with your JSON
     version = models.IntegerField(default=0)
     def __str__(self):
-        return self.code
+        return self.couponCode
