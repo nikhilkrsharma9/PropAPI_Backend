@@ -346,7 +346,7 @@ def update_trading_day_for_challenge(user, challenge, mt5Account, profitNLoss):
         # =====================================================================
         try:
             # Only apply for LIVE accounts and only if enabled
-            if challenge.demoOrLive.lower() == "live" and challenge.consistencyRequired:
+            if challenge.demoOrLive.lower() == "live" and challenge.consistencyRequiredTF:
 
                 profit = float(profitNLoss)
                 account_size_val = float(challenge.accountSize or 0)
@@ -781,7 +781,7 @@ def process_challenge_phase(user, challenge, managerIndex, API_KEY):
     # ⭐⭐⭐ ADDED: CONSISTENCY STATUS (LIVE ONLY) ⭐⭐⭐
     # ===============================================================
     consistency_status = "Not Required"
-    if (challenge.demoOrLive or "").lower() == "live" and challenge.consistencyRequired:
+    if (challenge.demoOrLive or "").lower() == "live" and challenge.consistencyRequiredTF:
         # If already broken → no withdrawal ever
         if challenge.consistencyBroken:
             consistency_status = "Broken"
@@ -820,16 +820,16 @@ def process_challenge_phase(user, challenge, managerIndex, API_KEY):
         "status": challenge.status,
         "reason": challenge.reason
         }
-    if challenge.consistencyRequired:
+    if challenge.consistencyRequiredTF:
         response_payload.update({
-        "consistencyRequired": challenge.consistencyRequired,
+        "consistencyRequiredTF": challenge.consistencyRequiredTF,
         "consistencyBroken": challenge.consistencyBroken,
         "consistencyDaysRequired": challenge.consistencyDays,
         "consistencyMinRange": str(challenge.consistencyMinRange),
         "consistencyMaxRange": str(challenge.consistencyMaxRange),
         "consistencyStatus": consistency_status
         })
-        # "consistencyRequired": challenge.consistencyRequired,
+        # "consistencyRequiredTF": challenge.consistencyRequiredTF,
         # "consistencyBroken": challenge.consistencyBroken,
         # "consistencyDaysRequired": challenge.consistencyDays,
         # "consistencyMinRange": str(challenge.consistencyMinRange),

@@ -22,7 +22,7 @@ def phase_helper(user, challenge, manager_index, api_key):
     - tradingDaysTF
     - profitableDaysTF
     - autoMT5SwitchTF
-    - consistencyRequired (still exists but handled independently)
+    - consistencyRequiredTF (still exists but handled independently)
     """
     # ----------------------------------------
     # Basic validation
@@ -67,11 +67,12 @@ def phase_helper(user, challenge, manager_index, api_key):
     use_trading_days = bool(getattr(challenge, "tradingDaysTF", False))
     use_profitable_days = bool(getattr(challenge, "profitableDaysTF", False))
     auto_mt5_switch = bool(getattr(challenge, "autoMT5SwitchTF", False))
+    use_consistency = bool(getattr(challenge, "consistencyRequiredTF", True))
 
     # ----------------------------------------
     # Trading / Profitable days bookkeeping
     # ----------------------------------------
-    if (use_trading_days or use_profitable_days) and profit_n_loss != 0:
+    if (use_trading_days or use_profitable_days or use_consistency) and profit_n_loss != 0:
         upsert_trading_day(user, challenge, challenge.mt5Account, profit_n_loss)
 
     trading_count, profitable_count = compute_trading_counts(challenge)
@@ -116,6 +117,21 @@ def phase_helper(user, challenge, manager_index, api_key):
         manager_index=mgr_index,
         api_key=api_k
     )
+    # ----------------------------------------------------
+    # FINAL ENFORCEMENT: Manual Live Rule
+    # ----------------------------------------------------
+    if getattr(challenge, "manualLiveChallengeTF", False):
+
+        # If user not KYC verified → force demo everywhere
+        if not getattr(user, "kycVerified", False):
+
+            demo_or_live = "demo"  # <-- critical for sync
+            challenge.demoOrLive = "demo"
+            challenge.status = "awaiting_kyc"
+            challenge.reason = "KYC approval required"
+            challenge.updatedAt = timezone.now()
+            challenge.save(update_fields=["demoOrLive", "status", "reason", "updatedAt"])
+
 
     # ----------------------------------------
     # Sync all challenge records that share same MT5
@@ -238,18 +254,18 @@ def phase_helper(user, challenge, manager_index, api_key):
         response["autoMT5SwitchEnabled"] = False
 
     # CONSISTENCY
-    if getattr(challenge, "consistencyRequired", False):
+    if getattr(challenge, "consistencyRequiredTF", False):
         response.update({
-            "consistencyRequired": True,
+            "consistencyRequiredTF": True,
             "consistencyBroken": getattr(challenge, "consistencyBroken", False),
         })
     else:
-        response["consistencyRequired"] = False
+        response["consistencyRequiredTF"] = False
 
     # ----------------------------------------
     # LIMITED TradingDays SNAPSHOT (ONLY TF-based)
     # ----------------------------------------
-    if use_trading_days or use_profitable_days or getattr(challenge, "consistencyRequired", False):
+    if use_trading_days or use_profitable_days or getattr(challenge, "consistencyRequiredTF", False):
         latest_td = TradingDays.objects.filter(
             userId=user,
             challengeId=challenge
@@ -270,10 +286,12 @@ def phase_helper(user, challenge, manager_index, api_key):
                     "td_profitableDaysCount": latest_td.profitableDaysCount,
                 })
 
-            if getattr(challenge, "consistencyRequired", False):
+            # ----------- INSERT B HERE -----------
+            if getattr(challenge, "consistencyRequiredTF", False):
                 td_snapshot.update({
                     "td_consistencyDaysCount": latest_td.consistencyDaysCount,
                 })
+            # -------------------------------------
 
             if td_snapshot:
                 response["tradingDaySnapshot"] = td_snapshot

@@ -63,7 +63,7 @@ def getChallenge(challenge):
         # ------------------------------------
         # CONSISTENCY RULES (NEW MODEL FIELDS)
         # ------------------------------------
-        "consistencyRequired": challenge.consistencyRequired,
+        "consistencyRequiredTF": challenge.consistencyRequiredTF,
         "consistencyDaysRequired": challenge.consistencyDays,
         "consistencyMinRange": str(challenge.consistencyMinRange),
         "consistencyMaxRange": str(challenge.consistencyMaxRange),

@@ -20,6 +20,10 @@ class Manager(models.Model):
         ordering = ['id']
 
 
+#   ---- Admin Settings to be added or changed ----
+class AdminSettings(models.Model):
+    manualLiveUpgradeTF = models.BooleanField(default=False)
+
 # --- User Model ---
 class User(models.Model):
     firstName = models.CharField(max_length=100, blank=True, null=True, db_index=True)
@@ -37,7 +41,6 @@ class User(models.Model):
     confirmPassword = models.CharField(max_length=100, blank=True, null=True)
     emailVerified = models.BooleanField(default=False, db_index=True)
     kycVerified = models.BooleanField(default=False, db_index=True)
-    # ⛔ Removed global MT5 & phase fields (per-challenge now)
     referalFromId = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     referralFromUserId = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     calculatedLoss = models.FloatField(default=0, db_index=True)
@@ -61,45 +64,46 @@ class User(models.Model):
 
 class Challenge(models.Model):
     userId = models.ForeignKey(User, on_delete=models.CASCADE, related_name='challenges', db_index=True)
-
+    manualLiveChallengeTF = models.BooleanField(default=False)
     # MT5 info
     mt5Account = models.CharField(max_length=50, unique=True, blank=True, null=True, db_index=True)
     masterPassword = models.CharField(max_length=50, blank=True, null=True)
     investorPassword = models.CharField(max_length=50, blank=True, null=True)
-
+    groupName = models.CharField(max_length=100)
     # Challenge state
     demoOrLive = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     phase = models.IntegerField(default=1, db_index=True)
     status = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     reason = models.CharField(max_length=255, blank=True, null=True, db_index=True)
-
     # Account info
     accountSize = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
     accountType = models.CharField(max_length=50, blank=True, null=True, db_index=True)
     leverage = models.IntegerField(blank=True, null=True, db_index=True)
+    # DEPOSITS
     deposit = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, db_index=True)
-
+    depositSS = models.CharField(default=None, blank=True, null=True)
+    method = models.CharField(default = None, blank= True, null=True)
+    transactionId = models.CharField(default = None, blank= True, null=True)
+    #COUPONS
+    couponAppliedTF = models.BooleanField(default=False)
+    couponCode = models.CharField(default=None,blank=True, null=True)
     # Upgrade conditions
     tradingDays = models.IntegerField(default=0, db_index=True)
     profitableDays = models.IntegerField(default=0, db_index=True)
-
     # FEATURE FLAGS (Required)
     tradingDaysTF = models.BooleanField(default=False, db_index=True)      # <---- ADD
     profitableDaysTF = models.BooleanField(default=False, db_index=True)   # <---- ADD
     autoMT5SwitchTF = models.BooleanField(default=True, db_index=True)     # <---- ADD (Q1: A)
-
     # Consistency Rules
-    consistencyRequired = models.BooleanField(default=False, db_index=True)
+    consistencyRequiredTF = models.BooleanField(default=False, db_index=True)
     consistencyBroken = models.BooleanField(default=False)
     consistencyDays = models.IntegerField(default=0, db_index=True)
     consistencyMinRange = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     consistencyMaxRange = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-
     # Optional next-phase params
     nextPhaseGroup = models.CharField(max_length=50, blank=True, null=True)
     nextPhaseLeverage = models.IntegerField(blank=True, null=True)
     nextPhaseType = models.CharField(max_length=50, blank=True, null=True)
-
     # Timestamps
     createdAt = models.DateTimeField(default=timezone.now, db_index=True)
     updatedAt = models.DateTimeField(default=timezone.now, db_index=True)
@@ -243,3 +247,28 @@ class Withdraw(models.Model):
             models.Index(fields=['user', 'challengeId']),
             models.Index(fields=['status']),
         ]
+
+
+class Coupon(models.Model):
+    DISCOUNT_TYPE_CHOICES = (
+        ('flat', 'Flat'),
+        ('percent', 'Percent'),
+    )
+    couponCode = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True, null=True)
+    discountType = models.CharField(max_length=20, choices=DISCOUNT_TYPE_CHOICES)
+    discountValue = models.FloatField()
+    expiryDate = models.DateTimeField()
+    usageLimit = models.IntegerField(default=1)
+    timesUsed = models.IntegerField(default=0)
+    isActiveTF = models.BooleanField(default=True)
+    isPublicTF = models.BooleanField(default=False)
+    forAccountTF = models.BooleanField(default=True, blank=True)
+    goldCouponTF = models.BooleanField(default=False)
+    silverCouponTF = models.BooleanField(default=False)
+    basicCouponTF = models.BooleanField(default=False)
+    usageHistoryTF = models.BooleanField(default=False, blank=True)
+    # Mongo-like fields for parity with your JSON
+    version = models.IntegerField(default=0)
+    def __str__(self):
+        return self.couponCode

@@ -131,7 +131,7 @@ def update_trading_day_for_challenge(user, challenge, mt5Account, profitNLoss):
         # =========================================================
         # ⭐ CONSISTENCY LOGIC — LIVE ONLY ⭐
         # =========================================================
-        if challenge.demoOrLive.lower() == "live" and challenge.consistencyRequired:
+        if challenge.demoOrLive.lower() == "live" and challenge.consistencyRequiredTF:
 
             account_size_val = float(challenge.accountSize or 0)
             profit_val = float(profitNLoss)
@@ -176,7 +176,7 @@ def update_trading_day_for_challenge(user, challenge, mt5Account, profitNLoss):
                     new_count = previous_count
 
                     # If consistency is required and today is inconsistent → permanently break
-                    if challenge.consistencyRequired:
+                    if challenge.consistencyRequiredTF:
                         challenge.consistencyBroken = True
                         challenge.save(update_fields=["consistencyBroken"])
 

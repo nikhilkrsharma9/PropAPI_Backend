@@ -1,13 +1,14 @@
-import pytz
+from decimal import Decimal
 from django.utils import timezone
 from ..models import Transactions
 
 def reset_daily_loss():
-    ist = pytz.timezone("Asia/Kolkata")
-    now = timezone.now().astimezone(ist)  # full datetime with time
-    txns = Transactions.objects.all()
-    for txn in txns:
-        txn.dailyLoss = "0.0"
-        txn.dailyLossDate = now.date()  # keep date in model
-        txn.save()
-    print(f"✅ Reset dailyLoss for all transactions at {now.strftime('%d-%b-%Y %I:%M:%S %p %Z')}")
+    now = timezone.localtime()  # uses server local time, automatic universal
+
+    Transactions.objects.update(
+        dailyLoss=Decimal("0.0"),
+        dailyLossDate=now.date()
+    )
+
+    print(f"Reset dailyLoss for all transactions at {now}")
+    return now
