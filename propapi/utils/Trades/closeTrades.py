@@ -74,7 +74,7 @@ class CloseTrades(APIView):
 
         # Use same time structure as your working script
         start_time = "2024-01-01 00:00:00"
-        end_time = timezone.now().strftime("%Y-%m-%d %H:%M:%S")
+        end_time = (timezone.now() + timezone.timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
 
         # Correct payload based on external API requirement
         payload = {
