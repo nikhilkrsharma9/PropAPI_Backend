@@ -27,10 +27,6 @@ from .utils.deposits.deposit_views import AddDeposit
 # ============================
 #  PHASES
 # ============================
-from .utils.phases.phase_views import PhaseUpdate
-from .utils.phases.tradingDaysPhasesUpdate_views import PhaseUpdateDaily
-from .utils.phases.profitableDaysPhasesUpdate_views import ProfitablePhaseUpdateDaily
-from .utils.phases.profitablePhaseUpdate import ProfitableTesting
 from .utils.phases.phase_helpers.api_view import PhaseUpdateAPI
 
 # ============================
@@ -110,10 +106,6 @@ urlpatterns = [
     path("prop/AddDeposit/", AddDeposit.as_view(), name="prop/AddDeposit"),
 
     # PHASES
-    path("prop/PhaseUpdate/", PhaseUpdate.as_view(), name="prop/PhaseUpdate"),
-    path("prop/TradingDaysUpdate/", PhaseUpdateDaily.as_view(), name="prop/TradingDaysUpdate"),
-    path("prop/ProfitableDaysUpdate/", ProfitablePhaseUpdateDaily.as_view(), name="prop/ProfitableDaysUpdate"),
-    path("prop/ProfitablePhaseUpdate/", ProfitableTesting.as_view(), name="prop/ProfitablePhaseUpdate"),
     path("prop/PhaseUpdateAPI/", PhaseUpdateAPI.as_view(), name="prop/PhaseUpdateAPI"),
 
     # TRADING DAYS
