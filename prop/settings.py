@@ -86,6 +86,14 @@ TEMPLATES = [
 WSGI_APPLICATION = 'prop.wsgi.application'
 
 
+# Email SSL certify
+import ssl
+import certifi
+
+EMAIL_SSL_CONTEXT = ssl.create_default_context(
+    cafile=certifi.where()
+)
+
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 

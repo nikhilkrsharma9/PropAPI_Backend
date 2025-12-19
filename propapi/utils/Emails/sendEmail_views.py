@@ -67,7 +67,9 @@ class SendEmail(APIView):
                 username=settings.EMAIL_HOST_USER,
                 password=settings.EMAIL_HOST_PASSWORD,
                 use_tls=settings.EMAIL_USE_TLS,
+                ssl_context=settings.EMAIL_SSL_CONTEXT,
             )
+
 
             sent_count = 0
             failed = []
