@@ -23,15 +23,26 @@ class PhaseCertificatePDF(APIView):
                 return Response({"error":"invalid x-api-key"},status=400)
             # --- Input Data ---
             user_id = request.data.get("userId")
+            challenge_id = request.data.get("challengeId")
+
             if not user_id:
                 return Response({"error": "user_id is required"}, status=status.HTTP_400_BAD_REQUEST)
 
             # --- Fetch User and Challenge ---
             user = User.objects.get(id=user_id)
-            challenge = Challenge.objects.filter(userId=user).order_by('-createdAt').first()
+            
+            if challenge_id:
+                challenge = Challenge.objects.get(id=challenge_id, userId=user)
+            else:
+                challenge = Challenge.objects.filter(userId=user).order_by('-createdAt').first()
+
 
             if not challenge:
-                return Response({"error": "Challenge not found for this user"}, status=status.HTTP_404_NOT_FOUND)
+                if challenge_id:
+                    error_msg = f"Challenge with id {challenge_id} not found for this user."
+                else:
+                    error_msg = "No challenges found for this user."
+                return Response({"error": error_msg}, status=status.HTTP_404_NOT_FOUND)
 
             # --- Check if eligible (only for live accounts) ---
             if challenge.demoOrLive.lower() != "live":
