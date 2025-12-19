@@ -47,7 +47,7 @@ class PhaseCertificatePDF(APIView):
             # --- Check if eligible (only for live accounts) ---
             if challenge.demoOrLive.lower() != "live":
                 return Response({
-                    "message": "User has not reached live phase yet. Certificate not generated."
+                    "message": f"User with challenge {challenge_id} has not reached live phase yet. Certificate not generated."
                 }, status=status.HTTP_200_OK)
 
             # --- Certificate Data ---
